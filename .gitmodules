@@ -1,0 +1,4 @@
+[submodule "screept"]
+	path = screept
+	url = https://github.com/AlessioMoraschini/ScreepT_Repository.git
+	shallow = true
