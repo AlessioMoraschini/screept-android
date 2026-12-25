@@ -28,9 +28,7 @@
     <string name="forgot_confirm">Start with a new key? This chat begins empty and your contacts need new invites. The old data stays on the phone, encrypted, but without its password nobody can open it.</string>
     <string name="start_again">Start again</string>
     <string name="beta_short">Experimental, not audited</string>
-    <string name="chats">Chats</string>
     <string name="invite">Invite</string>
-    <string name="invite_long">Invite somebody</string>
     <string name="join">I have an invite</string>
     <string name="group_new">New group</string>
     <string name="settings">Settings</string>
@@ -57,7 +55,6 @@
     <string name="attach_photo">Photos</string>
     <string name="attach_file">File</string>
     <string name="back">Back</string>
-    <string name="more">More</string>
     <string name="too_long">Too long: the limit is %1$d characters</string>
     <string name="waiting">Not sent yet</string>
     <string name="copy">Copy</string>
@@ -84,7 +81,6 @@
     <string name="send_files_mobile">You are on mobile data.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
-    <string name="ok">OK</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>
     <string name="delete">Delete</string>
@@ -112,7 +108,6 @@
     <string name="join_connect">Connect</string>
     <string name="join_check">Check the request</string>
     <string name="join_failed_help">Who invited you must have the chat open and be reachable: on the same Wi-Fi it always works. An invite is good only once and expires: if in doubt ask for a new one.</string>
-    <string name="join_wait">Now %1$s must accept you</string>
     <string name="paste_chat">Invite to a chat</string>
     <string name="paste_group">Invite to the group “%1$s”</string>
     <string name="paste_request">Request to enter one of your groups</string>
@@ -222,7 +217,7 @@
     <string name="bad_port">The port must be between 1024 and 65535</string>
     <string name="bad_address">Write it as host:port</string>
     <string name="server_title">SCPT Link Server (optional)</string>
-    <string name="server_hint">It lets two people meet when neither can be called directly: on a phone, almost always when you are out on mobile data. It carries only encrypted data. Nothing is sent to it until you turn it on for a chat.</string>
+    <string name="server_hint">It lets two people meet when neither can be called directly: on a phone, almost always when you are out on mobile data. It carries only encrypted data. Nothing is sent to it until you turn it on for a chat or choose a public user name.</string>
     <string name="server_url">Address (empty = no server)</string>
     <string name="server_code">Access code, if the server asks for one</string>
     <string name="server_user">Public user name, optional</string>
@@ -256,4 +251,5 @@
     <string name="err_too_long">Message too long</string>
     <string name="err_relay_address">The relay address must be host:port</string>
     <string name="err_unverified">A message could not be verified: the connection was closed</string>
+    <string name="server_unused">Not in use: no chat goes through it.</string>
 </resources>

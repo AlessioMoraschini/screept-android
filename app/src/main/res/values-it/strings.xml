@@ -28,9 +28,7 @@
     <string name="forgot_confirm">Iniziare con una chiave nuova? La chat riparte vuota e i contatti avranno bisogno di nuovi inviti. I vecchi dati restano sul telefono, cifrati, ma senza la loro password nessuno può aprirli.</string>
     <string name="start_again">Ricomincia</string>
     <string name="beta_short">Sperimentale, non verificato</string>
-    <string name="chats">Chat</string>
     <string name="invite">Invita</string>
-    <string name="invite_long">Invita qualcuno</string>
     <string name="join">Ho un invito</string>
     <string name="group_new">Nuovo gruppo</string>
     <string name="settings">Impostazioni</string>
@@ -57,7 +55,6 @@
     <string name="attach_photo">Foto</string>
     <string name="attach_file">File</string>
     <string name="back">Indietro</string>
-    <string name="more">Altro</string>
     <string name="too_long">Troppo lungo: il limite è %1$d caratteri</string>
     <string name="waiting">Non ancora inviato</string>
     <string name="copy">Copia</string>
@@ -84,7 +81,6 @@
     <string name="send_files_mobile">Stai usando i dati mobili.</string>
     <string name="cancel">Annulla</string>
     <string name="close">Chiudi</string>
-    <string name="ok">OK</string>
     <string name="save">Salva</string>
     <string name="saved">Salvato</string>
     <string name="delete">Elimina</string>
@@ -112,7 +108,6 @@
     <string name="join_connect">Connetti</string>
     <string name="join_check">Controlla la richiesta</string>
     <string name="join_failed_help">Chi ti ha invitato deve avere la chat aperta ed essere raggiungibile: sulla stessa Wi-Fi funziona sempre. L\'invito vale una volta sola e scade: nel dubbio chiedine uno nuovo.</string>
-    <string name="join_wait">Ora %1$s deve accettarti</string>
     <string name="paste_chat">Invito a una chat</string>
     <string name="paste_group">Invito al gruppo “%1$s”</string>
     <string name="paste_request">Richiesta di entrare in un tuo gruppo</string>
@@ -222,7 +217,7 @@
     <string name="bad_port">La porta deve essere tra 1024 e 65535</string>
     <string name="bad_address">Scrivilo come host:porta</string>
     <string name="server_title">SCPT Link Server (facoltativo)</string>
-    <string name="server_hint">Permette a due persone di incontrarsi quando nessuna è raggiungibile direttamente: su un telefono, quasi sempre quando sei fuori con i dati mobili. Porta solo dati cifrati. Non gli viene inviato niente finché non lo attivi per una chat.</string>
+    <string name="server_hint">Permette a due persone di incontrarsi quando nessuna è raggiungibile direttamente: su un telefono, quasi sempre quando sei fuori con i dati mobili. Porta solo dati cifrati. Non gli viene inviato niente finché non lo attivi per una chat o scegli un nome utente pubblico.</string>
     <string name="server_url">Indirizzo (vuoto = nessun server)</string>
     <string name="server_code">Codice di accesso, se il server lo richiede</string>
     <string name="server_user">Nome utente pubblico, facoltativo</string>
@@ -256,4 +251,5 @@
     <string name="err_too_long">Messaggio troppo lungo</string>
     <string name="err_relay_address">L\'indirizzo del relay deve essere host:porta</string>
     <string name="err_unverified">Non è stato possibile verificare un messaggio: il collegamento è stato chiuso</string>
+    <string name="server_unused">Non in uso: nessuna chat ci passa.</string>
 </resources>

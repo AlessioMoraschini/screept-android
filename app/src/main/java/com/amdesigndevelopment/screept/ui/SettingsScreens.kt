@@ -176,7 +176,9 @@ private fun ServerSettings(ui: Ui) {
     Field(stringResource(R.string.server_code), code, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), transformation = PasswordVisualTransformation()) { code = it }
     Field(stringResource(R.string.server_user), user, problem = badUser) { user = it }
     Toggle(stringResource(R.string.server_share), null, share) { share = it }
-    if (s.status.isNotEmpty()) Hint(stringResource(R.string.server_status, s.status))
+    // the engine says "ok" also when it had no reason to call the server
+    val used = s.url.isNotEmpty() && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
+    if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(stringResource(R.string.server_status, s.status))
     Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badUser == null) { ui.chat.setServer(ServerConfig(url, code, user, share)) }
 }
 

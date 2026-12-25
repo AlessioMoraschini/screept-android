@@ -304,7 +304,7 @@ fun AskSend(ui: Ui, person: Person, files: List<Uri>, done: () -> Unit) {
 
 fun copy(context: Context, text: String) {
     val clip = ClipData.newPlainText("ScreepT", text)
-    if (Build.VERSION.SDK_INT >= 24) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
 }

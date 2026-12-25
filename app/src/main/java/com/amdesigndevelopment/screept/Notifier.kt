@@ -61,6 +61,8 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
     private fun base(title: String) = NotificationCompat.Builder(context, MESSAGES).setSmallIcon(R.drawable.ic_stat_chat).setColor(ACCENT)
         .setContentTitle(title).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        // with the app open the list already shows it: a banner would cover the bar of the chat being read
+        .setSilent((context.applicationContext as App).visible)
 
     @Synchronized fun cancel(key: String) {
         lines.remove(key)
