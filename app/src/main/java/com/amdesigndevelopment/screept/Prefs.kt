@@ -26,4 +26,6 @@ class Prefs(context: Context) {
     val hideContent = Flag("hide_content", false)
     val lock = Flag("lock", false)
     val light = Flag("light", false)
+    /** The last choice about keeping the password: proposed again when it is asked */
+    val keepOpen = Flag("keep_open", true)
 }

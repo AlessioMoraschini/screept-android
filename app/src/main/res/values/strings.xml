@@ -252,4 +252,5 @@
     <string name="err_relay_address">The relay address must be host:port</string>
     <string name="err_unverified">A message could not be verified: the connection was closed</string>
     <string name="server_unused">Not in use: no chat goes through it.</string>
+    <string name="join_wait">Now %1$s must accept you</string>
 </resources>

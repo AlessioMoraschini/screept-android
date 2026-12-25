@@ -34,6 +34,9 @@ Operators do not let anybody call a phone on mobile data, so invites are better 
 To receive messages while closed the app keeps a connection and a permanent notification: there is no push service, so nobody else
 learns when you are written to, but it uses some battery. It can be turned off in the settings.
 
+Known limit: when a PC with ScreepT 0.9.124 invites *through a relay*, it does not remember the relay for that chat, and the two do not meet again after
+the first time. On the PC, write the relay in the details of the contact. Invites made on the phone are not affected.
+
 ## Build
 
 JDK 17 and the Android SDK (platform 36). The chat engine is not copied here: it is the `ScreepT_Crypter` module of ScreepT, as a submodule pinned to a release.
@@ -45,6 +48,11 @@ git clone --recurse-submodules https://github.com/AlessioMoraschini/screept-andr
 
 `:engine` compiles the module, `:app` is the app, `:peer` is a headless contact on the PC used in the tests (it accepts everybody: never use it for real).
 
+### Release
+
+`:app:assembleRelease` signs with the keystore named in a properties file kept out of the repository (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`): `signing.properties` in the root, or the path in the variable `SCREEPT_ANDROID_SIGNING`. Without it the APK is not signed.
+
 ## In italiano
 
 La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata end-to-end, senza account né numero. **Sperimentale, mai verificata da terzi.**
@@ -53,4 +61,4 @@ Fuori casa, con i dati mobili, serve che il PC sia raggiungibile da internet, op
 
 ## License
 
-Apache 2.0, see [LICENSE](LICENSE).
+Apache 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

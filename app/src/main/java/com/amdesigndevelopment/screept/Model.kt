@@ -1,9 +1,12 @@
 package com.amdesigndevelopment.screept
 
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
 import java.util.concurrent.atomic.AtomicLong
 
 /** An attachment: [blob] is its sealed copy on the phone (null = not there), [done] the bytes moved while it travels */
-data class FileRef(val name: String, val size: Long, val blob: String?, val done: Long? = null, val error: String? = null) {
+@Parcelize
+data class FileRef(val name: String, val size: Long, val blob: String?, val done: Long? = null, val error: String? = null) : Parcelable {
     val isImage get() = name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "heic")
 }
 

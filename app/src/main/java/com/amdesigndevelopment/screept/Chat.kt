@@ -63,6 +63,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val givenVotes = ConcurrentHashMap.newKeySet<String>()
     private val laterVotes = ConcurrentHashMap.newKeySet<String>()
     private val announcedVotes = ConcurrentHashMap.newKeySet<String>()
+    /**
+     * Who used an invite of ours through our relay, until the contact exists. The engine writes the relay only in the contact of
+     * who joins: without it in ours too, we would never go back there and the two would not meet again after the first time.
+     */
+    private val cameByRelay = ConcurrentHashMap<String, String>()
     private val waitingRequests = ConcurrentHashMap<String, LinkSessionManager.ContactRequest>()
 
     enum class Phase { CLOSED, OPENING, OPEN }
@@ -310,6 +315,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             read(uri) ?: return say(R.string.file_too_big, name)
         } catch (e: Exception) {
             return say(e)
+        } catch (e: OutOfMemoryError) {
+            return say(R.string.file_too_big, name)
         }
         val msg = Msg(true, System.currentTimeMillis(), "", FileRef(LinkFiles.safeName(name), data.size.toLong(), null, done = 0))
         var blob: String? = null
@@ -326,7 +333,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     /** Null when it is over the limit; read with a bound, whatever size the other app declares */
     private fun read(uri: Uri): ByteArray? = (context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read $uri")).use { input ->
-        val out = ByteArrayOutputStream()
+        // sized at once: growing by doubling would need twice the memory
+        val out = ByteArrayOutputStream(maxOf(input.available(), 0).coerceAtMost(LinkFiles.MAX_FILE_BYTES.toInt()) + 1)
         val buffer = ByteArray(64 * 1024)
         while (true) {
             val n = input.read(buffer)
@@ -423,6 +431,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     suspend fun join(text: String, viaServer: Boolean): String = withContext(Dispatchers.IO) {
         "c" + (manager ?: throw IOException("Closed")).acceptInvite(text, viaServer).id()
     }
+
+    fun isVerified(id: String) = manager?.let { contact(it, id) }?.isVerified ?: true
 
     suspend fun joinGroup(text: String, myName: String, past: Boolean): String = withContext(Dispatchers.IO) {
         "g" + (manager ?: throw IOException("Closed")).groups().join(text, myName, past).groupIdHex
@@ -568,6 +578,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             for (c in m.contacts()) {
                 val fresh = synchronized(lock) { known.add(c.id()).also { if (it) chats.putIfAbsent(c.id(), emptyList()) } }
                 if (fresh) m.setPersistent(c, true)
+                cameByRelay.remove(c.id())?.let { if (c.relay().isEmpty()) m.setAddresses(c, c.addresses(), it) }
             }
             refresh()
         }
@@ -630,6 +641,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         override fun contactRequest(request: LinkSessionManager.ContactRequest) {
             val r = Request(request.contactId(), request.safetyNumber(), System.currentTimeMillis() + REQUEST_MILLIS)
             waitingRequests[r.id] = request
+            val relay = manager?.relay().orEmpty()
+            if (relay.isNotEmpty() && request.remoteAddress().endsWith(":" + relay.substringAfterLast(':'))) cameByRelay[r.id] = relay
             _requests.update { all -> all.filter { it.id != r.id } + r }
             if (!visible) notifier.request()
             scope.launch {

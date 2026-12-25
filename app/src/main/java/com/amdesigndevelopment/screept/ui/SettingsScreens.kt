@@ -40,7 +40,7 @@ fun DoorScreen(ui: Ui) {
     // not saveable: a password must not end in the saved state of the system
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    var keep by rememberSaveable { mutableStateOf(true) }
+    var keep by rememberSaveable { mutableStateOf(ui.chat.prefs.keepOpen.on) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var forgot by remember { mutableStateOf(false) }
@@ -57,6 +57,7 @@ fun DoorScreen(ui: Ui) {
             val chars = password.toCharArray()
             try {
                 if (exists) ui.chat.unlock(chars, keep) else ui.chat.create(name, chars, keep)
+                ui.chat.prefs.keepOpen.on = keep
                 ChatService.start(context)
             } catch (e: Exception) {
                 problem = Problems.text(context, e.message ?: e.toString())

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
 import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
@@ -27,24 +28,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
+import androidx.core.os.BundleCompat
 import androidx.lifecycle.lifecycleScope
 import com.amdesigndevelopment.screept.ui.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.parcelize.Parcelize
 
-sealed interface Screen {
-    data object Chats : Screen
-    data class Talk(val key: String) : Screen
-    data class Invite(val group: String?, val again: String?) : Screen
-    data class Join(val text: String) : Screen
-    data class Safety(val id: String) : Screen
-    data class Details(val key: String) : Screen
-    data class Ticket(val group: String) : Screen
-    data class Picture(val file: FileRef) : Screen
-    data class SendTo(val text: String?, val files: List<Uri>) : Screen
-    data object NewGroup : Screen
-    data object Profile : Screen
-    data object Settings : Screen
+sealed interface Screen : Parcelable {
+    @Parcelize data object Chats : Screen
+    @Parcelize data class Talk(val key: String) : Screen
+    @Parcelize data class Invite(val group: String?, val again: String?) : Screen
+    @Parcelize data class Join(val text: String) : Screen
+    @Parcelize data class Safety(val id: String) : Screen
+    @Parcelize data class Details(val key: String) : Screen
+    @Parcelize data class Ticket(val group: String) : Screen
+    @Parcelize data class Picture(val file: FileRef) : Screen
+    @Parcelize data class SendTo(val text: String?, val files: List<Uri>) : Screen
+    @Parcelize data object NewGroup : Screen
+    @Parcelize data object Profile : Screen
+    @Parcelize data object Settings : Screen
 }
 
 /** What the screens can use: the last snapshot, the chat, and where to go */
@@ -59,6 +62,17 @@ class Ui(val chat: Chat) {
     fun replaceTop(s: Screen) { home(); go(s) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex); shown() }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex); shown() }
+    /** Rotation, or Android closing the page behind a picker: the place and the drafts come back */
+    fun save(to: Bundle) {
+        to.putParcelableArrayList("stack", ArrayList(stack))
+        to.putStringArrayList("drafts", ArrayList(drafts.flatMap { listOf(it.key, it.value) }))
+    }
+
+    fun restore(from: Bundle) {
+        BundleCompat.getParcelableArrayList(from, "stack", Screen::class.java)?.takeIf { it.isNotEmpty() }?.let { stack.clear(); stack.addAll(it) }
+        from.getStringArrayList("drafts")?.chunked(2)?.forEach { (key, text) -> drafts[key] = text }
+    }
+
     fun shown() = chat.show((stack.last() as? Screen.Talk)?.key)
 }
 
@@ -68,11 +82,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var ui: Ui
     private var locked by mutableStateOf(false)
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    private val askOwner = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == RESULT_OK) unlocked() else finish() }
+    /** The question is on the screen: coming back from it passes through onStart before its answer arrives */
+    private var asking = false
+    private val askOwner = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { asking = false; if (it.resultCode == RESULT_OK) unlocked() else finish() }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         ui = Ui(app.chat)
+        state?.let(ui::restore)
         locked = app.chat.prefs.lock.on && !freshlyUnlocked()
         lifecycleScope.launch { app.chat.state.collect { ui.state = it } }
         lifecycleScope.launch { app.chat.notes.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() } }
@@ -165,7 +182,10 @@ class MainActivity : ComponentActivity() {
             locked = true
             @Suppress("DEPRECATION") // the simplest way that works from Android 8 on, with fingerprint, face or PIN
             val ask = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("ScreepT", null)
-            if (ask == null) unlocked() else askOwner.launch(ask)
+            if (ask == null) unlocked() else if (!asking) {
+                asking = true
+                askOwner.launch(ask)
+            }
         } else locked = false
         ui.shown()
         app.chat.screen(!locked)
@@ -174,6 +194,11 @@ class MainActivity : ComponentActivity() {
             ChatService.start(this)
             app.chat.callEverybody()
         }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        ui.save(out)
     }
 
     override fun onStop() {

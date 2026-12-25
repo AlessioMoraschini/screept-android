@@ -119,7 +119,12 @@ fun JoinScreen(ui: Ui, received: String) {
         scope.launch {
             try {
                 when (kind) {
-                    Pasted.CHAT -> ui.replace(Screen.Talk(ui.chat.join(text, viaServer)))
+                    Pasted.CHAT -> {
+                        val key = ui.chat.join(text, viaServer)
+                        ui.replace(Screen.Talk(key))
+                        // the other side is comparing the number right now, before accepting: show ours, as on the desktop
+                        if (!ui.chat.isVerified(key.substring(1))) ui.go(Screen.Safety(key.substring(1)))
+                    }
                     Pasted.GROUP -> ui.replace(Screen.Talk(ui.chat.joinGroup(text.trim(), myName.ifBlank { ui.state.myName }.ifBlank { "?" }, past)))
                     Pasted.REQUEST -> request = ui.chat.readRequest(text)
                     else -> {}
@@ -201,6 +206,7 @@ fun RequestDialog(ui: Ui, r: Request) {
 fun SafetyScreen(ui: Ui, id: String) {
     val p = ui.state.people[id] ?: return
     Page(stringResource(R.string.safety_title), ui::back) {
+        if (p.link != Link.ONLINE) Text(stringResource(R.string.join_wait, p.name), color = colors.accent, fontWeight = FontWeight.Bold)
         Body(stringResource(R.string.safety_text, p.name))
         SafetyNumber(p.safety)
         Toggle(stringResource(R.string.safety_done), null, p.verified) { ui.chat.setVerified(id, it) }
