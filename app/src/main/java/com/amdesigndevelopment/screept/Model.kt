@@ -1,0 +1,77 @@
+package com.amdesigndevelopment.screept
+
+import java.util.concurrent.atomic.AtomicLong
+
+/** An attachment: [blob] is its sealed copy on the phone (null = not there), [done] the bytes moved while it travels */
+data class FileRef(val name: String, val size: Long, val blob: String?, val done: Long? = null, val error: String? = null) {
+    val isImage get() = name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "heic")
+}
+
+data class Msg(
+    val mine: Boolean,
+    val time: Long,
+    val text: String,
+    val file: FileRef? = null,
+    /** Mine, and not surely arrived: it leaves by itself when the contact is back */
+    val waiting: Boolean = false,
+    val author: String? = null,
+    val key: Long = next.incrementAndGet(),
+) {
+    /** On the disk only what is complete */
+    val saveable get() = file == null || (file.done == null && file.error == null)
+
+    private companion object { val next = AtomicLong() }
+}
+
+enum class Link { OFFLINE, CONNECTING, ONLINE }
+
+data class Person(
+    val id: String, val name: String, val nameCustom: Boolean, val link: Link, val lastSeen: Long, val queued: Int, val unread: Int,
+    val avatar: ByteArray?, val verified: Boolean, val saved: Boolean, val viaServer: Boolean, val serverKnown: Boolean,
+    val addresses: List<String>, val relay: String, val safety: String, val typing: Boolean,
+    /** Not reachable for a while; [meets] = it will be found again even if both addresses change */
+    val away: Boolean, val meets: Boolean, val favourite: Boolean, val sharedGroups: List<String>,
+)
+
+data class Vote(val group: String, val id: String, val rejoin: Boolean, val who: String, val approvals: Int, val required: Int) {
+    val key get() = "$group/$id" + if (rejoin) "/in" else "/past"
+}
+
+data class Member(val name: String, val me: Boolean)
+
+data class Group(
+    val id: String, val title: String, val joining: Boolean, val left: Boolean, val canWrite: Boolean, val members: List<Member>,
+    val lines: List<Msg>, val locked: Int, val unread: Int, val admission: Vote?, val askedPast: Vote?, val relay: String,
+    val favourite: Boolean, val asks: Boolean,
+    /** Nobody can be reached: the people to call again, or null when somebody can */
+    val away: List<Person>?,
+)
+
+/** One line of the list */
+data class ChatEntry(
+    val key: String, val title: String, val group: Boolean, val preview: String, val time: Long, val unread: Int, val link: Link,
+    val avatar: ByteArray?, val favourite: Boolean, val asks: Boolean, val waiting: Boolean,
+)
+
+data class Offer(val key: String, val groupId: String, val groupName: String, val who: String, val via: String?, val wantsPast: Boolean, val code: String)
+
+data class Request(val id: String, val safety: String, val until: Long)
+
+/** Everything the screens show, made anew at every change: the screens never touch the engine */
+data class Snapshot(
+    val rows: List<ChatEntry> = emptyList(),
+    val people: Map<String, Person> = emptyMap(),
+    val groups: Map<String, Group> = emptyMap(),
+    val chats: Map<String, List<Msg>> = emptyMap(),
+    val offers: List<Offer> = emptyList(),
+    val votes: List<Vote> = emptyList(),
+    val myName: String = "",
+    val myAvatar: ByteArray? = null,
+    val port: Int = 0,
+    val server: ServerConfig = ServerConfig(),
+    val relay: String = "",
+    val socks: String = "",
+    val savedPort: Int = 0,
+)
+
+data class ServerConfig(val url: String = "", val code: String = "", val user: String = "", val share: Boolean = true, val status: String = "")

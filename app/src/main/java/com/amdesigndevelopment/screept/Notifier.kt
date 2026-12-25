@@ -1,0 +1,107 @@
+package com.amdesigndevelopment.screept
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import androidx.core.graphics.drawable.IconCompat
+
+class Notifier(private val context: Context, private val prefs: Prefs) {
+
+    private val manager = NotificationManagerCompat.from(context)
+    /** The lines not read yet of each chat, to show them together */
+    private val lines = HashMap<String, MutableList<Pair<Long, String>>>()
+
+    init {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
+            NotificationChannel(MESSAGES, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(SERVICE, context.getString(R.string.channel_service), NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
+        ))
+    }
+
+    private val allowed
+        get() = prefs.notify.on && (Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+
+    @SuppressLint("MissingPermission") // [allowed]
+    @Synchronized fun message(key: String, title: String, text: String, avatar: ByteArray?) {
+        if (!allowed) return
+        val shown = if (prefs.preview.on) text else context.getString(R.string.notification_hidden)
+        val all = lines.getOrPut(key) { mutableListOf() }.apply { add(System.currentTimeMillis() to shown) }
+        val icon = avatar?.let(::small)
+        val who = Person.Builder().setName(title).setKey(key).apply { if (icon != null) setIcon(IconCompat.createWithBitmap(icon)) }.build()
+        val style = NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.me)).build())
+        all.takeLast(6).forEach { (time, line) -> style.addMessage(line, time, who) }
+        val reply = NotificationCompat.Action.Builder(0, context.getString(R.string.reply), action(key, ACTION_REPLY, PendingIntent.FLAG_MUTABLE))
+            .addRemoteInput(RemoteInput.Builder(REPLY).setLabel(context.getString(R.string.type_here)).build()).build()
+        // on the lock screen: that something arrived, not from whom nor what
+        val outside = base(context.getString(R.string.notification_hidden)).build()
+        manager.notify(key, MESSAGE_ID, base(title).setStyle(style).setPublicVersion(outside)
+            .setContentIntent(open(key)).addAction(reply)
+            .addAction(0, context.getString(R.string.mark_read), action(key, ACTION_READ, PendingIntent.FLAG_IMMUTABLE)).build())
+    }
+
+    @SuppressLint("MissingPermission") // [allowed]
+    fun request() {
+        if (allowed) manager.notify(Chat.REQUEST_KEY, MESSAGE_ID, base(context.getString(R.string.request_title))
+            .setContentText(context.getString(R.string.request_notification)).setContentIntent(open(null)).build())
+    }
+
+    private fun base(title: String) = NotificationCompat.Builder(context, MESSAGES).setSmallIcon(R.drawable.ic_stat_chat).setColor(ACCENT)
+        .setContentTitle(title).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+
+    @Synchronized fun cancel(key: String) {
+        lines.remove(key)
+        manager.cancel(key, MESSAGE_ID)
+    }
+
+    private fun small(picture: ByteArray) = BitmapFactory.Options().run {
+        inJustDecodeBounds = true
+        BitmapFactory.decodeByteArray(picture, 0, picture.size, this)
+        inSampleSize = maxOf(1, minOf(outWidth, outHeight) / 128)
+        inJustDecodeBounds = false
+        BitmapFactory.decodeByteArray(picture, 0, picture.size, this)
+    }
+
+    private fun open(key: String?) = PendingIntent.getActivity(context, key.hashCode(),
+        Intent(context, MainActivity::class.java).putExtra(KEY, key).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun action(key: String, what: String, flag: Int) = PendingIntent.getBroadcast(context, (what + key).hashCode(),
+        Intent(context, ActionReceiver::class.java).setAction(what).putExtra(KEY, key), flag or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** "Reply" and "Read" of a notification */
+    class ActionReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val chat = (context.applicationContext as App).chat
+            val key = intent.getStringExtra(KEY) ?: return
+            if (intent.action == ACTION_REPLY) {
+                RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.let { chat.send(key, it.toString()) }
+            }
+            chat.markReadFromNotification(key)
+        }
+    }
+
+    companion object {
+        const val SERVICE = "service"
+        const val KEY = "chat"
+        const val ACCENT = 0xFF2FB5A8.toInt()
+        private const val MESSAGES = "messages"
+        private const val MESSAGE_ID = 2
+        private const val REPLY = "reply"
+        private const val ACTION_REPLY = "screept.REPLY"
+        private const val ACTION_READ = "screept.READ"
+    }
+}

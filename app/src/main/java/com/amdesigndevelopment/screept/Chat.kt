@@ -1,0 +1,784 @@
+package com.amdesigndevelopment.screept
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import screept.crypter.engine.Identity
+import screept.crypter.group.GroupInvite
+import screept.crypter.group.GroupNode
+import screept.crypter.link.LinkContact
+import screept.crypter.link.LinkFiles
+import screept.crypter.link.LinkGroups
+import screept.crypter.link.LinkInvite
+import screept.crypter.link.LinkSessionManager
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.net.BindException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+/**
+ * The chat without a screen: owns the engine of ScreepT ([LinkSessionManager]), listens to it and turns what happens into
+ * one [Snapshot]. It lives as long as the process; [ChatService] keeps the process alive. The engine blocks (network, disk),
+ * so nothing here is ever called on the main thread except the functions that only start a coroutine.
+ */
+class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** One at a time and in order: texts leave as they were written */
+    private val inOrder = Executors.newSingleThreadExecutor { Thread(it, "chat actions") }.asCoroutineDispatcher()
+    private val notifier = Notifier(context, prefs)
+    private val network = NetworkWatch(context) { scope.launch { networkChanged() } }
+
+    @Volatile private var identity: Identity? = null
+    @Volatile private var manager: LinkSessionManager? = null
+    @Volatile private var archive: Archive? = null
+    private val startLock = Any()
+
+    /** Guards the conversations and what belongs to them */
+    private val lock = Any()
+    private val chats = HashMap<String, List<Msg>>()
+    private val unread = HashMap<String, Int>()
+    private val groupUnread = HashMap<String, Int>()
+    private val known = HashSet<String>()
+    private val typingUntil = ConcurrentHashMap<String, Long>()
+    private val awaySince = ConcurrentHashMap<String, Long>()
+    private val arriving = ConcurrentHashMap<String, Long>()
+    private val givenVotes = ConcurrentHashMap.newKeySet<String>()
+    private val laterVotes = ConcurrentHashMap.newKeySet<String>()
+    private val announcedVotes = ConcurrentHashMap.newKeySet<String>()
+    private val waitingRequests = ConcurrentHashMap<String, LinkSessionManager.ContactRequest>()
+
+    enum class Phase { CLOSED, OPENING, OPEN }
+
+    private val _phase = MutableStateFlow(Phase.CLOSED)
+    val phase = _phase.asStateFlow()
+    private val _state = MutableStateFlow(Snapshot())
+    val state: StateFlow<Snapshot> = _state.asStateFlow()
+    private val _requests = MutableStateFlow<List<Request>>(emptyList())
+    val requests = _requests.asStateFlow()
+    /** Short words for the user, already in their language */
+    val notes = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val transport get() = network.transport
+
+    /** The chat on the screen: "c" + contact or "g" + group; null when the list or something else is shown */
+    @Volatile private var openKey: String? = null
+    @Volatile private var visible = false
+    val onlineCount get() = manager?.contacts()?.count { it.state() == LinkContact.State.ONLINE } ?: 0
+
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch {
+            for (x in changes) {
+                publish()
+                delay(40)
+            }
+        }
+        scope.launch {
+            while (true) { // who stopped typing, who has been away for a while
+                delay(if (visible) 2000 else 30000)
+                if (manager != null && visible) refresh()
+            }
+        }
+    }
+
+    private fun refresh() { changes.trySend(Unit) }
+
+    private fun say(id: Int, vararg args: Any) { notes.tryEmit(context.getString(id, *args)) }
+
+    private fun say(e: Exception) { notes.tryEmit(Problems.text(context, e.message ?: e.toString())) }
+
+    // ------------------------------------------------------------------------------------------- opening, closing
+
+    /** First start: a new key for this phone. It is another person than the PC: two devices cannot share one key. */
+    suspend fun create(name: String, password: CharArray, remember: Boolean) = withContext(Dispatchers.IO) {
+        val id = vault.create(password)
+        if (remember) vault.remember(password)
+        open(id)
+        manager!!.setProfile(name, null)
+        refresh()
+    }
+
+    suspend fun unlock(password: CharArray, remember: Boolean) = withContext(Dispatchers.IO) {
+        val id = vault.open(password)
+        if (remember) vault.remember(password) else vault.forget()
+        open(id)
+    }
+
+    /** Opens without asking when it can. Blocking: not on the main thread. */
+    fun openIfPossible(): Boolean = synchronized(startLock) {
+        if (manager != null) return true
+        val id = identity ?: vault.openAlone() ?: return false
+        try {
+            open(id)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot open the chat", e)
+            say(e)
+            false
+        }
+    }
+
+    private fun open(id: Identity) = synchronized(startLock) {
+        if (manager != null) return
+        _phase.value = Phase.OPENING
+        try {
+            identity = id
+            val store = Archive(vault.dir, id)
+            archive = store
+            val file = File(vault.dir, "link_chat.state")
+            val m = try {
+                LinkSessionManager(id, file, null, -1, events)
+            } catch (busy: BindException) {
+                LinkSessionManager(id, file, null, 0, events)
+            }
+            synchronized(lock) {
+                for (c in m.contacts()) {
+                    known += c.id()
+                    unread[c.id()] = maxOf(c.unread(), unread[c.id()] ?: 0)
+                    // what arrived while this was loading is on the disk already
+                    chats[c.id()] = if (c.isPersistent) store.load(c.id()) else chats[c.id()].orEmpty()
+                    markWaiting(c)
+                }
+                store.sweep(chats.values.flatten().mapNotNull { it.file?.blob }.toSet())
+            }
+            for (g in m.groups().ids()) groupUnread[g] = m.groups().unread(g)
+            manager = m
+            network.start()
+            _phase.value = Phase.OPEN
+            refresh()
+        } catch (e: Exception) {
+            archive = null
+            _phase.value = Phase.CLOSED
+            throw e
+        }
+    }
+
+    /** Says goodbye to everybody and stops listening. The key stays in memory: opening again asks nothing. */
+    fun close() = synchronized(startLock) {
+        network.stop()
+        val m = manager ?: return
+        manager = null
+        m.close()
+        synchronized(lock) {
+            chats.clear(); unread.clear(); known.clear()
+        }
+        _requests.value = emptyList()
+        _phase.value = Phase.CLOSED
+        _state.value = Snapshot()
+    }
+
+    /** Closes and forgets the key: the password is needed again */
+    suspend fun lockNow() = withContext(Dispatchers.IO) {
+        close()
+        identity?.clear()
+        identity = null
+        vault.forget()
+    }
+
+    suspend fun startAgain() = withContext(Dispatchers.IO) {
+        close()
+        identity?.clear()
+        identity = null
+        vault.startAgain()
+    }
+
+    // --------------------------------------------------------------------------------------------- the network
+
+    /**
+     * Wi-Fi to mobile data, another Wi-Fi, a VPN: the old connections are dead even if nobody says so, and the engine would
+     * notice only after 90 seconds. They are dropped and everybody is called again from the new address.
+     */
+    private suspend fun networkChanged() {
+        val m = manager ?: return
+        for (c in m.contacts()) {
+            scope.launch { if (c.state() == LinkContact.State.ONLINE) m.disconnect(c) }
+        }
+        for (wait in longArrayOf(700, 2000, 5000, 10000)) {
+            delay(wait)
+            if (m !== manager) return
+            m.contacts().filter { it.state() == LinkContact.State.OFFLINE }.forEach(m::connectNow)
+        }
+    }
+
+    /** Calls who is not connected (opening the app, the alarm in the background, "Try now") */
+    fun callEverybody() {
+        scope.launch { manager?.let { m -> m.contacts().filter { it.state() != LinkContact.State.ONLINE }.forEach(m::connectNow) } }
+    }
+
+    fun call(id: String) = act { m -> contact(m, id)?.let { m.connectNow(it) } }
+
+    // ------------------------------------------------------------------------------------------------- actions
+
+    private fun act(block: suspend (LinkSessionManager) -> Unit) {
+        scope.launch(inOrder) {
+            val m = manager ?: return@launch
+            try {
+                block(m)
+            } catch (e: Exception) {
+                say(e)
+            }
+            refresh()
+        }
+    }
+
+    private fun contact(m: LinkSessionManager, id: String) = m.contacts().firstOrNull { it.id() == id }
+
+    fun screen(visible: Boolean) {
+        this.visible = visible
+        if (visible) {
+            seen()
+            refresh()
+        }
+    }
+
+    fun show(key: String?) {
+        openKey = key
+        seen()
+    }
+
+    private fun seen() {
+        val key = openKey ?: return
+        if (!visible) return
+        notifier.cancel(key)
+        act { m -> markSeen(m, key) }
+    }
+
+    private fun markSeen(m: LinkSessionManager, key: String) {
+        if (key[0] == 'g') {
+            m.groups().markRead(key.substring(1))
+            synchronized(lock) { groupUnread[key.substring(1)] = 0 }
+        } else contact(m, key.substring(1))?.let {
+            synchronized(lock) { unread[it.id()] = 0 }
+            m.setUnread(it, 0)
+        }
+    }
+
+    fun markReadFromNotification(key: String) {
+        notifier.cancel(key)
+        act { m -> markSeen(m, key) }
+    }
+
+    fun send(key: String, text: String) = act { m ->
+        val clean = text.trim()
+        if (clean.isEmpty()) return@act
+        if (key[0] == 'g') {
+            m.groups().send(key.substring(1), clean)
+        } else {
+            val c = contact(m, key.substring(1)) ?: return@act
+            add(c, Msg(true, System.currentTimeMillis(), clean))
+            m.send(c, clean)
+            markWaiting(c)
+        }
+    }
+
+    fun typing(id: String, on: Boolean) {
+        scope.launch { manager?.let { m -> contact(m, id)?.let { m.sendTyping(it, on) } } }
+    }
+
+    fun sendFiles(id: String, uris: List<Uri>) {
+        scope.launch {
+            for (uri in uris) sendFile(id, uri)
+        }
+    }
+
+    private suspend fun sendFile(id: String, uri: Uri) {
+        val m = manager ?: return
+        val c = contact(m, id) ?: return
+        val store = archive ?: return
+        val name = nameOf(uri)
+        if (c.state() != LinkContact.State.ONLINE) return say(R.string.file_offline, c.name())
+        if (c.peerLevel() < LinkFiles.LEVEL_FILES) return say(R.string.file_old_peer, c.name())
+        val data = try {
+            read(uri) ?: return say(R.string.file_too_big, name)
+        } catch (e: Exception) {
+            return say(e)
+        }
+        val msg = Msg(true, System.currentTimeMillis(), "", FileRef(LinkFiles.safeName(name), data.size.toLong(), null, done = 0))
+        var blob: String? = null
+        try {
+            blob = store.put(data)
+            add(c, msg.copy(file = msg.file!!.copy(blob = blob)))
+            m.sendFile(c, name, data) { done -> change(id, msg.key) { it.copy(file = it.file!!.copy(done = done)) } }
+            finishFile(c, msg.key) { it.copy(file = it.file!!.copy(done = null)) }
+        } catch (e: IOException) {
+            val code = if (e.message in KNOWN_FILE_ERRORS) e.message!! else LinkFiles.ERR_INTERRUPTED
+            change(id, msg.key) { it.copy(file = it.file!!.copy(done = null, error = code)) }
+        }
+    }
+
+    /** Null when it is over the limit; read with a bound, whatever size the other app declares */
+    private fun read(uri: Uri): ByteArray? = (context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read $uri")).use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            if (out.size() > LinkFiles.MAX_FILE_BYTES) return null
+        }
+        out.toByteArray()
+    }
+
+    fun nameOf(uri: Uri): String {
+        val name = try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } catch (e: RuntimeException) { null }
+        return name ?: uri.lastPathSegment ?: "file"
+    }
+
+    suspend fun copyFile(blob: String, out: OutputStream) = withContext(Dispatchers.IO) { (archive ?: throw IOException("Closed")).copyTo(blob, out) }
+
+    fun deleteMessage(id: String, msg: Msg, forEverybody: Boolean) = act { m ->
+        val c = contact(m, id) ?: return@act
+        if (forEverybody && !m.sendDelete(c, msg.text)) return@act say(R.string.delete_all_offline)
+        removeLine(c, msg.key)
+    }
+
+    fun setSaved(id: String, on: Boolean) = act { m ->
+        val c = contact(m, id) ?: return@act
+        m.setPersistent(c, on)
+        synchronized(lock) {
+            if (on) archive?.rewrite(id, chats[id].orEmpty().filter { it.saveable }) else archive?.delete(id)
+        }
+    }
+
+    fun setVerified(id: String, on: Boolean) = act { m -> contact(m, id)?.let { m.setVerified(it, on) } }
+
+    fun setViaServer(id: String, on: Boolean) = act { m -> contact(m, id)?.let { m.setViaServer(it, on) } }
+
+    fun editContact(id: String, name: String, addresses: List<String>, relay: String) = act { m ->
+        contact(m, id)?.let {
+            m.rename(it, name)
+            m.setAddresses(it, addresses, relay.trim())
+            m.connectNow(it)
+        }
+    }
+
+    fun setFavourite(key: String, on: Boolean) = act { m ->
+        if (!m.setFavourite(key, on)) say(R.string.favourite_full, LinkSessionManager.MAX_FAVOURITES)
+    }
+
+    fun deleteChat(key: String) = act { m ->
+        val id = key.substring(1)
+        notifier.cancel(key)
+        if (key[0] == 'g') {
+            m.groups().remove(id)
+            groupUnread.remove(id)
+        } else contact(m, id)?.let {
+            m.remove(it)
+            forget(id)
+        }
+        m.setFavourite(key, false)
+    }
+
+    private fun forget(id: String) = synchronized(lock) {
+        chats.remove(id)?.forEach { line -> line.file?.blob?.let { archive?.drop(it) } }
+        unread.remove(id)
+        known.remove(id)
+        archive?.delete(id)
+        typingUntil.remove(id)
+        awaySince.remove(id)
+    }
+
+    // ------------------------------------------------------------------------------------------ invites and joining
+
+    data class Invite(val text: String, val link: LinkInvite, val groupId: String?)
+
+    suspend fun invite(groupId: String?, viaRelay: Boolean, address: String, minutes: Int): Invite = withContext(Dispatchers.IO) {
+        val m = manager ?: throw IOException("Closed")
+        val hints = split(address)
+        if (groupId == null) m.createInvite(viaRelay, hints, minutes).let { Invite(it.toText(), it, null) }
+        else m.groups().invite(groupId, viaRelay, hints, minutes).let { Invite(it.toText(), LinkInvite.parse(it.linkInvite()), groupId) }
+    }
+
+    enum class InviteState { WAITING, USED, EXPIRED }
+
+    fun stateOf(invite: Invite): InviteState = when {
+        manager?.isPending(invite.link) == true -> InviteState.WAITING
+        invite.link.isExpired(System.currentTimeMillis() / 1000) -> InviteState.EXPIRED
+        else -> InviteState.USED
+    }
+
+    fun cancel(invite: Invite) = act { m -> m.cancelInvite(invite.link) }
+
+    /** @return the key of the chat to open */
+    suspend fun join(text: String, viaServer: Boolean): String = withContext(Dispatchers.IO) {
+        "c" + (manager ?: throw IOException("Closed")).acceptInvite(text, viaServer).id()
+    }
+
+    suspend fun joinGroup(text: String, myName: String, past: Boolean): String = withContext(Dispatchers.IO) {
+        "g" + (manager ?: throw IOException("Closed")).groups().join(text, myName, past).groupIdHex
+    }
+
+    /** Somebody's request to enter a group that came as text: the code must be compared before saying yes */
+    suspend fun readRequest(text: String): Pair<Offer, LinkGroups.JoinOffer> = withContext(Dispatchers.IO) {
+        val offer = (manager ?: throw IOException("Closed")).groups().importRequest(text)
+        describe(offer) to offer
+    }
+
+    fun answer(request: Request, name: String?, viaServer: Boolean) {
+        _requests.update { all -> all.filter { it.id != request.id } }
+        notifier.cancel(REQUEST_KEY)
+        val r = waitingRequests.remove(request.id) ?: return
+        if (name == null) r.reject() else r.accept(name, viaServer)
+    }
+
+    // --------------------------------------------------------------------------------------------------- groups
+
+    fun createGroup(name: String, myName: String, done: (String) -> Unit) = act { m ->
+        val id = m.groups().create(name, myName)
+        publish()
+        withContext(Dispatchers.Main) { done("g$id") }
+    }
+
+    fun acceptOffer(offer: Offer) = act { m ->
+        m.groups().pendingOffers(null).firstOrNull { describe(it).key == offer.key }?.let { accept(m, it) }
+    }
+
+    fun acceptOffer(offer: LinkGroups.JoinOffer) = act { m -> accept(m, offer) }
+
+    private fun accept(m: LinkSessionManager, offer: LinkGroups.JoinOffer) {
+        m.groups().acceptJoin(offer)
+        val inside = m.groups().with(offer.groupIdHex) { it.listsMember(offer.request) } == true
+        if (inside) say(R.string.group_let_in, offer.request.name(), offer.groupName) else say(R.string.group_votes_needed, offer.request.name())
+    }
+
+    fun declineOffer(offer: Offer) = act { m ->
+        m.groups().pendingOffers(null).firstOrNull { describe(it).key == offer.key }?.let(m.groups()::declineJoin)
+    }
+
+    fun approve(vote: Vote) = act { m ->
+        givenVotes += vote.key
+        try {
+            m.groups().approve(vote.group, vote.id)
+        } catch (e: Exception) {
+            givenVotes -= vote.key
+            throw e
+        }
+    }
+
+    fun later(vote: Vote) {
+        laterVotes += vote.key
+        refresh()
+    }
+
+    fun askPast(groupId: String) = act { m -> m.groups().requestHistory(groupId) }
+
+    fun setGroupRelay(groupId: String, address: String) = act { m ->
+        if (address.isNotBlank() && !isAddress(address)) throw IOException("Relay address must be host:port")
+        m.groups().setRelay(groupId, address)
+    }
+
+    /** Text and code of our request, for when who invited us cannot be reached */
+    suspend fun ticket(groupId: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        (manager ?: throw IOException("Closed")).groups().ticket(groupId).let { it.requestText to it.safetyCode }
+    }
+
+    // ------------------------------------------------------------------------------------------- profile and settings
+
+    fun setProfile(name: String, avatar: ByteArray?) = act { m -> m.setProfile(name, avatar) }
+
+    fun setNetwork(port: Int, relay: String, socks: String) = act { m ->
+        m.saveSettings(port, relay, socks, false)
+        say(R.string.saved)
+    }
+
+    fun setServer(config: ServerConfig) = act { m ->
+        if (!m.saveServerSettings(config.url, config.code, config.user, config.share)) return@act say(R.string.server_bad_url)
+        val answer = m.serverCheck()
+        if (answer == "ok") say(R.string.saved) else say(R.string.server_check_failed, answer)
+    }
+
+    // --------------------------------------------------------------------------------------- what the engine tells
+
+    private fun add(c: LinkContact, msg: Msg) {
+        synchronized(lock) {
+            chats[c.id()] = chats[c.id()].orEmpty() + msg
+            if (c.isPersistent && msg.saveable) archive?.append(c.id(), listOf(msg))
+        }
+        refresh()
+    }
+
+    private fun change(id: String, key: Long, edit: (Msg) -> Msg) {
+        synchronized(lock) { chats[id]?.let { l -> chats[id] = l.map { if (it.key == key) edit(it) else it } } }
+        refresh()
+    }
+
+    private fun finishFile(c: LinkContact, key: Long, edit: (Msg) -> Msg) {
+        change(c.id(), key, edit)
+        synchronized(lock) {
+            if (c.isPersistent) chats[c.id()]?.firstOrNull { it.key == key && it.saveable }?.let { archive?.append(c.id(), listOf(it)) }
+        }
+    }
+
+    private fun removeLine(c: LinkContact, key: Long) {
+        synchronized(lock) {
+            val all = chats[c.id()] ?: return
+            val gone = all.firstOrNull { it.key == key } ?: return
+            val left = all - gone
+            chats[c.id()] = left
+            if (c.isPersistent) archive?.rewrite(c.id(), left.filter { it.saveable })
+            gone.file?.blob?.let { archive?.drop(it) }
+        }
+        refresh()
+    }
+
+    /** A clock on my last lines that the engine still holds; one that is only in its queue (the app was closed) gets a line */
+    private fun markWaiting(c: LinkContact) = synchronized(lock) {
+        val missing = c.queuedTexts().toMutableList()
+        val marked = chats[c.id()].orEmpty().asReversed().map { m ->
+            if (!m.mine || m.file != null) m else {
+                val waits = missing.lastIndexOf(m.text).takeIf { it >= 0 }?.let { missing.removeAt(it); true } ?: false
+                if (m.waiting == waits) m else m.copy(waiting = waits)
+            }
+        }.asReversed()
+        chats[c.id()] = marked + missing.map { Msg(true, System.currentTimeMillis(), it, waiting = true) }
+    }
+
+    private val events = object : LinkSessionManager.Events {
+
+        override fun stateChanged(contact: LinkContact) {
+            if (contact.state() != LinkContact.State.ONLINE) typingUntil.remove(contact.id())
+            if (synchronized(lock) { contact.id() in chats }) markWaiting(contact)
+            ChatService.onlineChanged(context, onlineCount)
+            refresh()
+        }
+
+        /** On the desktop a chat is saved only if asked; a phone closes apps all the time, so here it is saved from the start */
+        override fun contactsChanged() {
+            val m = manager ?: return
+            for (c in m.contacts()) {
+                val fresh = synchronized(lock) { known.add(c.id()).also { if (it) chats.putIfAbsent(c.id(), emptyList()) } }
+                if (fresh) m.setPersistent(c, true)
+            }
+            refresh()
+        }
+
+        /** The engine confirms the text to the sender when this returns: it must be on the disk by then */
+        override fun messageReceived(contact: LinkContact, text: String, timeMillis: Long) {
+            typingUntil.remove(contact.id())
+            add(contact, Msg(false, timeMillis, text))
+            arrived(contact, text)
+        }
+
+        private fun arrived(contact: LinkContact, preview: String) {
+            val key = "c" + contact.id()
+            if (visible && openKey == key) return
+            val count = synchronized(lock) { (unread[contact.id()] ?: 0) + 1 }.also { unread[contact.id()] = it }
+            manager?.setUnread(contact, count)
+            notifier.message(key, contact.name(), preview, contact.avatar())
+            refresh()
+        }
+
+        override fun messageDeleted(contact: LinkContact, tag: ByteArray) {
+            val line = synchronized(lock) {
+                chats[contact.id()]?.lastOrNull { !it.mine && it.file == null && LinkSessionManager.textTag(it.text).contentEquals(tag) }
+            }
+            if (line != null) removeLine(contact, line.key)
+        }
+
+        override fun typing(contact: LinkContact, typing: Boolean) {
+            if (typing) typingUntil[contact.id()] = System.currentTimeMillis() + 6000 else typingUntil.remove(contact.id())
+            refresh()
+        }
+
+        override fun fileProgress(contact: LinkContact, id: Int, incoming: Boolean, name: String, done: Long, total: Long) {
+            if (!incoming) return
+            val key = arriving[contact.id() + "/" + id]
+            if (key != null) return change(contact.id(), key) { it.copy(file = it.file!!.copy(done = done)) }
+            val msg = Msg(false, System.currentTimeMillis(), "", FileRef(name, total, null, done = done))
+            arriving[contact.id() + "/" + id] = msg.key
+            add(contact, msg)
+        }
+
+        override fun fileFinished(contact: LinkContact, id: Int, incoming: Boolean, name: String, data: ByteArray?, error: String?, timeMillis: Long) {
+            if (!incoming) return
+            var key = arriving.remove(contact.id() + "/" + id)
+            if (key == null) { // refused before it started
+                val msg = Msg(false, timeMillis, "", FileRef(name, 0, null, done = 0))
+                key = msg.key
+                add(contact, msg)
+            }
+            val result = try {
+                FileRef(name, data?.size?.toLong() ?: 0, data?.let { archive?.put(it) }, error = error)
+            } catch (e: Exception) {
+                say(e)
+                FileRef(name, 0, null, error = LinkFiles.ERR_DAMAGED)
+            }
+            finishFile(contact, key) { it.copy(file = result) }
+            if (error == null) arrived(contact, "📎 $name")
+        }
+
+        override fun contactRequest(request: LinkSessionManager.ContactRequest) {
+            val r = Request(request.contactId(), request.safetyNumber(), System.currentTimeMillis() + REQUEST_MILLIS)
+            waitingRequests[r.id] = request
+            _requests.update { all -> all.filter { it.id != r.id } + r }
+            if (!visible) notifier.request()
+            scope.launch {
+                delay(REQUEST_MILLIS)
+                _requests.update { all -> all.filter { it != r } }
+                if (waitingRequests.remove(r.id, request)) notifier.cancel(REQUEST_KEY)
+            }
+        }
+
+        override fun notice(contact: LinkContact, code: String) {
+            when (code) {
+                LinkSessionManager.NOTICE_REUNITED -> say(R.string.event_reunited, contact.name())
+                LinkSessionManager.NOTICE_NOT_ACCEPTED -> {
+                    forget(contact.id())
+                    say(R.string.event_not_accepted, contact.name())
+                }
+                // "lost" is everyday life on a phone: the state under the name says it
+            }
+            refresh()
+        }
+
+        override fun profileChanged(contact: LinkContact, oldName: String, newName: String) = say(R.string.profile_changed, oldName, newName)
+
+        override fun groupsChanged() = refresh()
+
+        override fun groupUpdated(groupIdHex: String, added: Int) {
+            val m = manager ?: return
+            scope.launch(inOrder) { m.nameFromGroups() }
+            val key = "g$groupIdHex"
+            if (visible && openKey == key) m.groups().markRead(groupIdHex)
+            val now = m.groups().unread(groupIdHex)
+            val before = synchronized(lock) { groupUnread.put(groupIdHex, now) ?: 0 }
+            val title = m.groups().title(groupIdHex)
+            for (v in votesOf(m, groupIdHex)) {
+                if (announcedVotes.add(v.key) && !(visible && openKey == key)) notifier.message(key, title, voteText(v), null)
+            }
+            if (now > before) {
+                m.groups().with(groupIdHex) { it.lastMessage() }?.let { notifier.message(key, title, "${it.author}: ${it.text}", null) }
+            }
+            refresh()
+        }
+
+        override fun groupJoinOffer(offer: LinkGroups.JoinOffer) {
+            if (!visible) notifier.message("g" + offer.groupIdHex, offer.groupName, context.getString(R.string.group_asks_in, offer.request.name()), null)
+            refresh()
+        }
+
+        override fun problem(message: String) {
+            Log.w(TAG, message)
+            // without a network every server round fails: the state of the server is in the settings
+            if (visible && network.transport != Transport.NONE && !message.startsWith("Server: ")) notes.tryEmit(Problems.text(context, message))
+            refresh()
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the snapshot
+
+    private fun voteText(v: Vote) = context.getString(if (v.rejoin) R.string.group_vote_rejoin else R.string.group_vote_history, v.who, v.approvals, v.required)
+
+    private fun vote(group: String, d: GroupNode.Decision) = Vote(group, d.id, d.rejoin, d.who, d.approvals, d.required)
+
+    private fun votesOf(m: LinkSessionManager, id: String) =
+        m.groups().with(id) { n -> n.decisions().map { vote(id, it) } }.orEmpty().filter { it.key !in givenVotes }
+
+    private fun describe(o: LinkGroups.JoinOffer) =
+        Offer(o.groupIdHex + "/" + o.request.safetyCode(), o.groupIdHex, o.groupName, o.request.name(), o.via?.name(), o.request.wantsHistory(), o.request.safetyCode())
+
+    private fun person(m: LinkSessionManager, c: LinkContact, favourites: List<String>): Person {
+        val now = System.currentTimeMillis()
+        val link = Link.valueOf(c.state().name)
+        if (link == Link.ONLINE) awaySince.remove(c.id()) else awaySince.putIfAbsent(c.id(), now)
+        return Person(
+            c.id(), c.name(), c.isNameCustom, link, c.lastSeen(), c.queued(), synchronized(lock) { unread[c.id()] ?: 0 }, c.avatar(), c.isVerified,
+            c.isPersistent, c.viaServer(), c.serverHandle().isNotEmpty(), c.addresses(), c.relay(), m.safetyNumber(c),
+            (typingUntil[c.id()] ?: 0) > now, awaySince[c.id()]?.let { now - it > AWAY_MILLIS } == true, m.meetsWithoutAddress(c),
+            "c" + c.id() in favourites, m.groups().sharedWith(c),
+        )
+    }
+
+    private fun group(m: LinkSessionManager, id: String, people: Map<String, Person>, favourites: List<String>, asks: Boolean): Group? {
+        val groups = m.groups()
+        val near = groups.contactsIn(id).mapNotNull { people[it.id()] }
+        return groups.with(id) { n ->
+            val joining = !n.isMember && !n.isLeft
+            val lines = if (joining) emptyList() else n.messages()
+            Group(
+                id, groups.title(id), joining, n.isLeft, !joining && !n.isLeft && n.canWrite(), n.members().map { Member(it.name, it.me) },
+                lines.filter { it.text != null }.map { Msg(it.mine, it.time, it.text, author = it.author, key = it.id.hashCode().toLong() * 31 + it.time) },
+                lines.count { it.text == null }, groups.unread(id), n.myAdmission()?.let { vote(id, it) }, n.myHistoryRequest()?.let { vote(id, it) },
+                n.relay(), "g$id" in favourites, asks,
+                near.takeIf { it.isNotEmpty() && n.relay().isEmpty() && it.all { p -> p.away } },
+            )
+        }
+    }
+
+    private fun publish() {
+        val m = manager ?: return
+        val favourites = m.favourites()
+        val people = m.contacts().map { person(m, it, favourites) }.associateBy { it.id }
+        val offers = m.groups().pendingOffers(null).map(::describe)
+        val votes = m.groups().ids().flatMap { votesOf(m, it) }
+        val groups = m.groups().ids().mapNotNull { id -> group(m, id, people, favourites, offers.any { it.groupId == id } || votes.any { it.group == id }) }
+            .associateBy { it.id }
+        val lines = synchronized(lock) { HashMap(chats) }
+        val me = context.getString(R.string.me)
+        val rows = people.values.map { p ->
+            val last = lines[p.id]?.lastOrNull()
+            ChatEntry("c" + p.id, p.name, false, last?.let { (if (it.mine) "$me: " else "") + (it.file?.let { f -> "📎 " + f.name } ?: it.text.replace('\n', ' ')) }.orEmpty(),
+                last?.time ?: p.lastSeen, p.unread, p.link, p.avatar, p.favourite, false, p.queued > 0)
+        } + groups.values.map { g ->
+            val last = g.lines.lastOrNull()
+            ChatEntry("g" + g.id, g.title, true, last?.let { (if (it.mine) me else it.author.orEmpty()) + ": " + it.text.replace('\n', ' ') }.orEmpty(),
+                last?.time ?: 0, g.unread, Link.OFFLINE, null, g.favourite, g.asks, false)
+        }
+        _state.value = Snapshot(
+            rows.sortedWith(compareBy<ChatEntry> { favourites.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenByDescending { it.time }),
+            people, groups, lines, offers, votes.filter { it.key !in laterVotes }, m.profileName(), m.profileAvatar(), m.listenPort(),
+            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus()), m.relay(), m.socksProxy(), m.savedPort(),
+        )
+    }
+
+    companion object {
+        private const val TAG = "ScreepT"
+        const val REQUEST_KEY = "request"
+        private const val REQUEST_MILLIS = 115_000L // the engine gives up at 120 s
+        private const val AWAY_MILLIS = 15_000L
+        const val MAX_TEXT = 20000
+        const val MAX_GROUP_BYTES = 8000
+        private val KNOWN_FILE_ERRORS = setOf(LinkFiles.ERR_TOO_BIG, LinkFiles.ERR_OFFLINE, LinkFiles.ERR_OLD_PEER)
+
+        fun split(text: String) = text.split(',', ' ', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        fun isAddress(text: String) = screept.crypter.link.LinkNet.splitAddress(text) != null
+    }
+}
+
+/** What a pasted or scanned text is */
+enum class Pasted {
+    NOTHING, CHAT, GROUP, REQUEST, UNKNOWN;
+
+    companion object {
+        fun of(text: String): Pasted {
+            val t = text.trim()
+            return when {
+                t.isEmpty() -> NOTHING
+                t.startsWith(LinkInvite.PREFIX) -> CHAT
+                t.startsWith(GroupInvite.PREFIX) -> GROUP
+                t.startsWith(screept.crypter.group.JoinRequest.PREFIX) -> REQUEST
+                else -> UNKNOWN
+            }
+        }
+    }
+}

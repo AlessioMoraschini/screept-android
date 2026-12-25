@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only HTTP of the app goes to the SCPT Link Server chosen by the user, which may be a plain http one in their own network.
+     What it carries is already encrypted end to end and signed by the app. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
