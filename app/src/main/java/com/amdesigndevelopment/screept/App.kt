@@ -6,6 +6,7 @@ import java.io.File
 class App : Application() {
     lateinit var chat: Chat
         private set
+    val updater by lazy { Updater(this) }
     @Volatile var visible = false
 
     override fun onCreate() {

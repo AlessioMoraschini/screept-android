@@ -59,6 +59,12 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
             .setContentText(context.getString(R.string.request_notification)).setContentIntent(open(null)).build())
     }
 
+    @SuppressLint("MissingPermission") // [allowed]
+    fun update(version: String) {
+        if (allowed) manager.notify("update", MESSAGE_ID, base(context.getString(R.string.update_ready, version))
+            .setCategory(NotificationCompat.CATEGORY_STATUS).setSilent(true).setContentIntent(open(null)).build())
+    }
+
     private fun base(title: String) = NotificationCompat.Builder(context, MESSAGES).setSmallIcon(R.drawable.ic_stat_chat).setColor(ACCENT)
         .setContentTitle(title).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

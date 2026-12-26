@@ -23,7 +23,8 @@ Chats, files up to 50 MB, groups (up to 8 people, no files), replies from the no
 proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted, unless you turn that off for a chat. Photos leave without place and date.
 Themes, colours and backgrounds. English and Italian.
 
-**Update**: install the new APK over the old one. Key, chats and settings stay. The app never looks for updates by itself.
+**Update**: install the new APK over the old one. Key, chats and settings stay. From 0.3.0 the app can do it by itself, if you turn it on
+(Settings, Updates): it looks on GitHub once a day and installs only what has the same signature.
 
 **Somebody cannot be reached any more?** The Resync button at the top of the chat calls them, then makes an invite: used by them, it continues the same chat.
 
@@ -62,7 +63,7 @@ git clone --recurse-submodules https://github.com/AlessioMoraschini/screept-andr
 
 La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata end-to-end, senza account né numero. **Sperimentale, mai verificata da terzi.**
 Per iniziare: sul PC "Invita qualcuno", sul telefono (stessa Wi-Fi) "Ho un invito" e inquadra il QR, poi confrontate il numero di sicurezza.
-Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
+Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Dalla 0.3.0 può farlo da sola, se lo attivi in Impostazioni, Aggiornamenti. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
 Fuori casa, con i dati mobili, serve che il PC sia raggiungibile da internet, oppure un relay o il SCPT Link Server attivato per quella chat da entrambe le parti.
 
 ## License

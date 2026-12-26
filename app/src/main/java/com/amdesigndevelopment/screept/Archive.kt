@@ -57,6 +57,20 @@ class Archive(private val dir: File, identity: Identity) {
         Files.move(log.toPath(), File(dir, log.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
+    /** Until when each contact has read, by contact: the log of the engine has no place for it */
+    fun saveMarks(marks: Map<String, Long>) {
+        val to = File(dir, MARKS)
+        if (marks.isEmpty()) { to.delete(); return }
+        val tmp = File(dir, "$MARKS.tmp")
+        tmp.outputStream().use { seal(key, marks.entries.joinToString("\n") { "${it.key}=${it.value}" }.toByteArray(), it) }
+        Files.move(tmp.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    fun loadMarks(): Map<String, Long> = try {
+        val text = java.io.ByteArrayOutputStream().also { out -> File(dir, MARKS).inputStream().use { open(key, it, out) } }.toString("UTF-8")
+        text.lines().associate { it.substringBefore('=') to it.substringAfter('=').toLong() }
+    } catch (e: Exception) { emptyMap() } // none yet, or damaged: only the colour of the ticks is lost
+
     fun delete(contactId: String) = history.delete(contactId)
 
     private fun entry(m: Msg) =
@@ -102,6 +116,7 @@ class Archive(private val dir: File, identity: Identity) {
     companion object {
         private const val PIECE = 512 * 1024
         private const val PASSING = "~"
+        private const val MARKS = "read.marks"
 
         /** Each piece carries its number and whether it is the last: pieces cannot be cut, swapped or repeated unseen */
         fun seal(key: ByteArray, data: ByteArray, out: OutputStream) {

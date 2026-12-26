@@ -173,6 +173,7 @@ fun SettingsScreen(ui: Ui) {
         val lockAfter by prefs.lockAfter.flow.collectAsState()
         if (lock) Options(lockAfter, listOf(0 to stringResource(R.string.lock_at_once), 60 to stringResource(R.string.lock_minutes, 1), 300 to stringResource(R.string.lock_minutes, 5))) { prefs.lockAfter.value = it }
         Flag(prefs.showPresence, R.string.show_presence, R.string.show_presence_note)
+        Flag(prefs.readReceipts, R.string.read_receipts, R.string.read_receipts_note)
         Flag(prefs.cleanPhotos, R.string.clean_photos, R.string.clean_photos_note)
         Body(stringResource(R.string.keep_title))
         val keep by prefs.keepDays.flow.collectAsState()
@@ -195,10 +196,7 @@ fun SettingsScreen(ui: Ui) {
         Secondary(stringResource(R.string.about_site), Modifier.fillMaxWidth()) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AlessioMoraschini/screept-android")))
         }
-        Secondary(stringResource(R.string.about_updates), Modifier.fillMaxWidth()) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AlessioMoraschini/screept-android/releases/latest")))
-        }
-        Hint(stringResource(R.string.about_updates_note))
+        UpdateSettings(ui)
     }
     if (strict) Ask(stringResource(R.string.strict), stringResource(R.string.strict_text), stringResource(R.string.strict_go), false, { strict = false }) {
         strict = false
@@ -207,6 +205,7 @@ fun SettingsScreen(ui: Ui) {
         prefs.preview.on = false
         prefs.cleanPhotos.on = true
         prefs.showPresence.on = false
+        prefs.readReceipts.on = false
         prefs.lock.on = secure
         prefs.lockAfter.value = 0
         prefs.keepOpen.on = false

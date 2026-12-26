@@ -19,7 +19,9 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 
 - **Your address.** Who you write to, and who watches either network, sees the two IP addresses and when you are connected. Only a proxy such as Tor together with
   a relay ("Only through the proxy") hides them, and an invite that does not go through a relay contains the addresses of the phone.
-- **When you have the app open.** Contacts with 0.2.0 see it, unless "Show when I have the app open" is off. That the phone is connected can be noticed anyway.
+- **When you have the app open, and what you read.** Contacts see it, unless "Show when I have the app open" and "Read receipts" are off. That the phone is connected can be noticed anyway.
+- **Updates.** Off until you turn them on. GitHub then sees your IP address once a day (or the one of the proxy) and that you use ScreepT. A file is installed only if
+  it is newer and has the same signature, so GitHub cannot slip in another app; who had the signing key could.
 - **A compromised phone.** Spyware, a malicious keyboard or an unlocked phone in other hands read everything. Android only *asks* keyboards not to learn.
 - **"Open by itself"** (on by default) keeps the password sealed by the Android Keystore: who can break the running system can open the chat. "Strictest settings" turns it off.
 - **The memory chips.** Deleted files are unlinked, not overwritten: flash memory does not allow to promise more. With the password, remains could be decrypted.

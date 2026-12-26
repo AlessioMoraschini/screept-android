@@ -25,12 +25,15 @@ import screept.crypter.link.LinkContact
 import screept.crypter.link.LinkFiles
 import screept.crypter.link.LinkGroups
 import screept.crypter.link.LinkInvite
+import screept.crypter.link.LinkNet
 import screept.crypter.link.LinkSessionManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.net.BindException
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -44,7 +47,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** One at a time and in order: texts leave as they were written */
     private val inOrder = Executors.newSingleThreadExecutor { Thread(it, "chat actions") }.asCoroutineDispatcher()
-    private val notifier = Notifier(context, prefs)
+    val notifier = Notifier(context, prefs)
     private val network = NetworkWatch(context) { scope.launch { networkChanged() } }
 
     @Volatile private var identity: Identity? = null
@@ -76,6 +79,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** Who has the app in front; missing = a version that does not say it (the PC, 0.1.0). With when each one left it */
     private val inFront = ConcurrentHashMap<String, Boolean>()
     private val leftAt = ConcurrentHashMap<String, Long>()
+    /** Until when each contact has read what we wrote. Guarded by [lock] */
+    private val readUntil = HashMap<String, Long>()
+    /** What we have read and they do not know yet: it waits for the connection, in memory only */
+    private val owed = ConcurrentHashMap<String, List<String>>()
     /** What each connected contact was told about this phone */
     private val told = ConcurrentHashMap<String, Boolean>()
     /** "Save this chat" chosen before the contact exists */
@@ -174,11 +181,12 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 LinkSessionManager(id, file, bind, 0, events)
             }
             synchronized(lock) {
+                readUntil.putAll(store.loadMarks())
                 for (c in m.contacts()) {
                     known += c.id()
                     unread[c.id()] = maxOf(c.unread(), unread[c.id()] ?: 0)
                     // what arrived while this was loading is on the disk already
-                    chats[c.id()] = if (c.isPersistent) store.load(c.id()) else chats[c.id()].orEmpty()
+                    chats[c.id()] = if (c.isPersistent) store.load(c.id()).map { it.copy(read = it.mine && it.time <= (readUntil[c.id()] ?: 0)) } else chats[c.id()].orEmpty()
                     markWaiting(c)
                 }
                 store.sweep(chats.values.flatten().mapNotNull { it.file?.blob }.toSet())
@@ -256,6 +264,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     fun callEverybody() {
         expire()
         Files.sweepLent(context)
+        (context.applicationContext as App).updater.tick()
         if (network.transport == Transport.NONE) return
         scope.launch { manager?.let { m -> m.contacts().filter { it.state() != LinkContact.State.ONLINE }.forEach(m::connectNow) } }
     }
@@ -332,6 +341,51 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         }
     }
 
+    /**
+     * Read receipts travel like the presence, see [tellPresence]: "delete the text X", X made from the message. One for each message, so that two
+     * equal ones are not confused; each also covers everything before it, so one lost on the way does no harm.
+     */
+    private fun haveRead(c: LinkContact, lines: List<Msg>) {
+        if (lines.isEmpty() || !prefs.readReceipts.on) return
+        owed.merge(c.id(), lines.map(::receipt)) { a, b -> (a + b).takeLast(MOST_RECEIPTS) }
+        tellRead()
+    }
+
+    private fun tellRead() {
+        scope.launch(inOrder) {
+            val m = manager ?: return@launch
+            for (c in m.contacts()) {
+                if (c.state() != LinkContact.State.ONLINE || c.peerLevel() < LinkFiles.LEVEL_FILES) continue
+                val all = owed.remove(c.id()) ?: continue
+                val left = all.dropWhile { m.sendDelete(c, it) }
+                if (left.isNotEmpty()) owed.merge(c.id(), left) { newer, older -> older + newer }
+            }
+        }
+    }
+
+    private fun receipt(m: Msg) = "screept:read:" + LinkSessionManager.textTag(if (m.file == null) m.text else "file:" + m.file.size).joinToString("") { "%02x".format(it) }
+
+    /** @return false when it is not a receipt of something we wrote */
+    private fun wasRead(c: LinkContact, tag: ByteArray): Boolean {
+        synchronized(lock) {
+            val all = chats[c.id()] ?: return false
+            val from = maxOf(0, all.size - MOST_RECEIPTS)
+            // the oldest one that fits: better a tick late than one that is not true
+            val at = (from until all.size).firstOrNull { all[it].mine && !all[it].read && LinkSessionManager.textTag(receipt(all[it])).contentEquals(tag) } ?: return false
+            chats[c.id()] = all.mapIndexed { i, m -> if (m.mine && !m.read && (i == at || i < at && m.file?.done == null)) m.copy(read = true) else m }
+            readUntil[c.id()] = maxOf(readUntil[c.id()] ?: 0, all[at].time)
+            saveMarks()
+        }
+        refresh()
+        return true
+    }
+
+    /** Guarded by [lock]. Of the chats that are not saved nothing is written */
+    private fun saveMarks() {
+        val saved = manager?.contacts()?.filter { it.isPersistent }?.map { it.id() }?.toSet() ?: return
+        try { archive?.saveMarks(readUntil.filterKeys { it in saved }) } catch (e: IOException) { say(e) }
+    }
+
     private fun presence(id: String, here: Boolean) {
         if (inFront.put(id, here) != false && !here) leftAt[id] = System.currentTimeMillis()
         refresh()
@@ -354,8 +408,12 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             m.groups().markRead(key.substring(1))
             synchronized(lock) { groupUnread[key.substring(1)] = 0 }
         } else contact(m, key.substring(1))?.let {
-            synchronized(lock) { unread[it.id()] = 0 }
+            val fresh = synchronized(lock) {
+                val count = unread.put(it.id(), 0) ?: 0
+                chats[it.id()].orEmpty().filter { l -> !l.mine && l.file?.error == null }.takeLast(count)
+            }
             m.setUnread(it, 0)
+            haveRead(it, fresh)
         }
     }
 
@@ -458,6 +516,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val moved = chats[id].orEmpty().map { l -> if (l.file?.blob == null) l else l.copy(file = l.file.copy(blob = store.move(l.file.blob, on))) }
             chats[id] = moved
             if (on) store.rewrite(id, moved.filter { it.saveable })
+            saveMarks()
         }
         Files.forget(context)
     }
@@ -528,17 +587,41 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         archive?.delete(id)
         typingUntil.remove(id)
         awaySince.remove(id)
+        inFront.remove(id)
+        leftAt.remove(id)
+        told.remove(id)
+        owed.remove(id)
+        if (readUntil.remove(id) != null) saveMarks()
     }
 
     // ------------------------------------------------------------------------------------------ invites and joining
 
     data class Invite(val text: String, val link: LinkInvite, val groupId: String?)
 
+    /** Until when an invite made by us may be used: it lives only in the memory */
+    @Volatile private var invitedUntil = 0L
+
+    /** The proxy of the chat, for anything else that leaves the app; null = none is set */
+    fun proxy(): Proxy? {
+        val m = manager ?: throw IOException("Closed")
+        val at = LinkNet.splitAddress(m.socksProxy())
+        if (at == null && (prefs.onlyProxy.on || m.socksProxy().isNotEmpty())) throw IOException(context.getString(R.string.bad_address))
+        return at?.let { Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(it[0] as String, it[1] as Int)) }
+    }
+
+    /** Nothing would be lost by ending the app now: chats that are not saved, files on their way, invites, who waits for an answer */
+    fun canRestart(): Boolean {
+        val m = manager ?: return false
+        if (System.currentTimeMillis() < invitedUntil || waitingRequests.isNotEmpty()) return false
+        return synchronized(lock) { m.contacts().all { c -> chats[c.id()].orEmpty().let { l -> (c.isPersistent || l.isEmpty()) && l.none { it.file?.done != null } } } }
+    }
+
     suspend fun invite(groupId: String?, viaRelay: Boolean, address: String, minutes: Int, again: String? = null): Invite = withContext(Dispatchers.IO) {
         val m = manager ?: throw IOException("Closed")
         val hints = split(address)
         // an invite lists the addresses of this phone, unless it goes through a relay
         if (prefs.onlyProxy.on && !(viaRelay && m.relay().isNotEmpty())) throw IOException(context.getString(R.string.only_proxy_invite))
+        invitedUntil = maxOf(invitedUntil, System.currentTimeMillis() + minutes * 60_000L)
         if (groupId == null) m.createInvite(viaRelay, hints, minutes).let {
             if (it.isBehindNat) relayInvites += it
             if (again != null) resyncs[again] = it
@@ -712,6 +795,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             if (contact.state() == LinkContact.State.ONLINE) {
                 ChatService.busy()
                 tellPresence()
+                tellRead()
             } else {
                 typingUntil.remove(contact.id())
                 told.remove(contact.id())
@@ -737,13 +821,14 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         override fun messageReceived(contact: LinkContact, text: String, timeMillis: Long) {
             ChatService.busy()
             typingUntil.remove(contact.id())
-            add(contact, Msg(false, timeMillis, text))
-            arrived(contact, text)
+            val msg = Msg(false, timeMillis, text)
+            add(contact, msg)
+            arrived(contact, text, msg)
         }
 
-        private fun arrived(contact: LinkContact, preview: String) {
+        private fun arrived(contact: LinkContact, preview: String, msg: Msg) {
             val key = "c" + contact.id()
-            if (visible && openKey == key) return
+            if (visible && openKey == key) return haveRead(contact, listOf(msg))
             val count = synchronized(lock) { (unread[contact.id()] ?: 0) + 1 }.also { unread[contact.id()] = it }
             manager?.setUnread(contact, count)
             notifier.message(key, contact.name(), preview, contact.avatar())
@@ -753,6 +838,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         override fun messageDeleted(contact: LinkContact, tag: ByteArray) {
             if (tag.contentEquals(HERE_TAG)) return presence(contact.id(), true)
             if (tag.contentEquals(NOT_HERE_TAG)) return presence(contact.id(), false)
+            if (wasRead(contact, tag)) return
             val line = synchronized(lock) {
                 chats[contact.id()]?.lastOrNull { !it.mine && it.file == null && LinkSessionManager.textTag(it.text).contentEquals(tag) }
             }
@@ -789,7 +875,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 FileRef(name, 0, null, error = LinkFiles.ERR_DAMAGED)
             }
             finishFile(contact, key) { it.copy(file = result) }
-            if (error == null) arrived(contact, "📎 $name")
+            if (error == null) arrived(contact, "📎 $name", Msg(false, timeMillis, "", result))
         }
 
         override fun contactRequest(request: LinkSessionManager.ContactRequest) {
@@ -940,6 +1026,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         private const val NOT_HERE = "screept:presence:behind"
         private val HERE_TAG = LinkSessionManager.textTag(HERE)
         private val NOT_HERE_TAG = LinkSessionManager.textTag(NOT_HERE)
+        private const val MOST_RECEIPTS = 300
         private const val JUST_GONE_MILLIS = 5 * 60_000L
         private const val AWAY_MILLIS = 15_000L
         const val MAX_TEXT = 20000

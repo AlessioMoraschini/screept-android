@@ -65,8 +65,17 @@ class Prefs(context: Context) {
     val cleanPhotos = Flag("clean_photos", true)
     /** Contacts see when the app is on the screen */
     val showPresence = Flag("show_presence", true)
+    /** Says what was read, and shows what the others have read: both or none */
+    val readReceipts = Flag("read_receipts", true)
     /** Nothing goes out, and nobody comes in, except through the proxy */
     val onlyProxy = Flag("only_proxy", false)
+
+    /** Looks for new versions once a day, and installs them */
+    val autoUpdate = Flag("auto_update", false)
+    /** The question about it was answered */
+    val updateAsked = Flag("update_asked", false)
+    /** When it last looked, in seconds */
+    val updateChecked = Number("update_checked", 0)
 
     private val batteryFlow = MutableStateFlow(read("battery", Battery.BALANCED))
     val batteryMode get() = batteryFlow

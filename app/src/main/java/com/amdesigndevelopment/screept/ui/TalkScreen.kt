@@ -238,8 +238,13 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
             if (file != null) FileBox(ui, file) else Text(remember(m.text) { markup(m.text) }, color = colors.text, fontSize = 15.sp, lineHeight = 20.sp)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 Text(Times.clock(context, m.time), color = colors.muted, fontSize = 11.sp)
-                if (m.mine && file?.done == null && file?.error == null) Icon(if (m.waiting) Icons.Default.Schedule else Icons.Default.Check,
-                    if (m.waiting) stringResource(R.string.waiting) else null, Modifier.padding(start = 4.dp).size(13.dp), tint = colors.muted)
+                if (m.mine && file?.done == null && file?.error == null) {
+                    val receipts by ui.chat.prefs.readReceipts.flow.collectAsState()
+                    val read = m.read && receipts && m.author == null
+                    Icon(if (read) Icons.Default.DoneAll else if (m.waiting) Icons.Default.Schedule else Icons.Default.Check,
+                        stringResource(if (read) R.string.read else if (m.waiting) R.string.waiting else R.string.delivered),
+                        Modifier.padding(start = 4.dp).size(if (read) 15.dp else 13.dp), tint = if (read) colors.accent else colors.muted)
+                }
             }
         }
         DropdownMenu(menu, { menu = false }, containerColor = colors.field) {

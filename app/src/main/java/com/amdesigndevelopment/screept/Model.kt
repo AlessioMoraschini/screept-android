@@ -18,6 +18,8 @@ data class Msg(
     /** Mine, and not surely arrived: it leaves by itself when the contact is back */
     val waiting: Boolean = false,
     val author: String? = null,
+    /** Mine, and the contact had it on the screen */
+    val read: Boolean = false,
     val key: Long = next.incrementAndGet(),
 ) {
     /** On the disk only what is complete */

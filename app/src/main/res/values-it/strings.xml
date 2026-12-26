@@ -305,6 +305,10 @@
     <string name="behind">In background</string>
     <string name="show_presence">Mostra quando ho l\'app aperta</string>
     <string name="show_presence_note">I contatti ti vedono online solo mentre ScreepT è sullo schermo. Spento: mai. Possono comunque accorgersi che il telefono è connesso.</string>
+    <string name="read">Letto</string>
+    <string name="delivered">Consegnato</string>
+    <string name="read_receipts">Conferme di lettura</string>
+    <string name="read_receipts_note">Due spunte: l\'ha letto. Una: è arrivato sul suo dispositivo. Spento: non lo dici e non lo vedi. Il PC e le versioni vecchie non le mandano ancora.</string>
     <string name="clean_photos">Togli luogo, data e fotocamera dalle foto</string>
     <string name="clean_photos_note">Cambia anche il nome del file. Video e documenti partono così come sono, e possono dire chi li ha fatti e dove.</string>
     <string name="save_new_chats">Salva le nuove chat su questo telefono</string>
@@ -319,7 +323,7 @@
     <string name="settings_security">Privacy e sicurezza</string>
     <string name="security_note">Sperimentale: nessuno ha ancora verificato protocollo e codice. Non affidarle da sola la tua sicurezza o la tua libertà.</string>
     <string name="strict">Protezione massima</string>
-    <string name="strict_text">In un colpo solo: niente screenshot, niente testo nelle notifiche, niente metadati nelle foto, nessuno vede quando hai l\'app aperta, impronta o PIN a ogni apertura, e password non più conservata sul telefono.\n\nQuando Android chiude l\'app o il telefono si riavvia, sei offline finché non scrivi la password.</string>
+    <string name="strict_text">In un colpo solo: niente screenshot, niente testo nelle notifiche, niente metadati nelle foto, nessuno vede quando hai l\'app aperta o cosa hai letto, impronta o PIN a ogni apertura, e password non più conservata sul telefono.\n\nQuando Android chiude l\'app o il telefono si riavvia, sei offline finché non scrivi la password.</string>
     <string name="strict_go">Attiva</string>
     <string name="lock_at_once">Subito</string>
     <string name="lock_minutes">Dopo %1$d min</string>
@@ -334,8 +338,24 @@
     <string name="wipe_text">Chiave, contatti, messaggi, file e impostazioni vengono cancellati da questo telefono e l\'app si chiude. Non si torna indietro, e nessuno viene avvisato.</string>
     <string name="wipe_go">Cancella tutto</string>
     <string name="about_updates">Cerca una nuova versione</string>
-    <string name="about_updates_note">ScreepT non controlla mai da sola. Installa il nuovo APK sopra questo: chiave, chat e impostazioni restano.</string>
     <string name="server_plain">http:// non è cifrato: chi osserva la rete può leggere il codice di accesso e vedere che usi questo server. Meglio https://.</string>
     <string name="only_proxy">Solo tramite il proxy</string>
     <string name="only_proxy_note">Per Tor (Orbot: 127.0.0.1:9050). Niente esce senza il proxy e nessuno può chiamare questo telefono: i contatti si incontrano tramite un relay o il server. Prima salva il proxy.</string>
+    <string name="updates">Aggiornamenti</string>
+    <string name="update_auto">Aggiornamenti automatici</string>
+    <string name="update_auto_note">Una volta al giorno controlla su GitHub, che vede il tuo indirizzo IP (tramite il proxy, se c\'è). Installa solo un\'app con la stessa firma. Da Android 12 può farlo da sola mentre non la usi, altrimenti confermi tu.</string>
+    <string name="update_question">Vuoi che ScreepT si aggiorni da sola? Una volta al giorno controlla su GitHub, che vede il tuo indirizzo IP. Puoi cambiare idea nelle impostazioni.</string>
+    <string name="update_yes">Attiva</string>
+    <string name="update_no">No, grazie</string>
+    <string name="update_ready">ScreepT %1$s è pronta</string>
+    <string name="update_closes">Chiave, chat e impostazioni restano. L\'app si chiude: riaprila.</string>
+    <string name="update_install">Installa</string>
+    <string name="update_install_n">Installa la %1$s</string>
+    <string name="update_loses">L\'app deve chiudersi: si perdono le chat non salvate, i file in viaggio e gli inviti non ancora usati. Continuo?</string>
+    <string name="update_checking">Controllo…</string>
+    <string name="update_latest">Hai l\'ultima versione.</string>
+    <string name="update_downloading">Scarico la %1$s: %2$d%%</string>
+    <string name="update_error">Non aggiornata: %1$s</string>
+    <string name="update_bad">il file non è una ScreepT più nuova con la stessa firma, è stato scartato</string>
+    <string name="update_failed">Android ha rifiutato l\'installazione (%1$d)</string>
 </resources>

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 - 2026-12-26
+
+> The app can update itself. This version still has to be installed by hand over the old one: key, chats and settings stay.
+
+### New
+- **Automatic updates**, off until you turn them on: once a day it looks on GitHub, downloads the new version and checks its signature. From Android 12 it installs alone while you are not using it, unless something would be lost (chats not saved, files on their way, open invites); otherwise it asks you.
+- **Read receipts**: two ticks when the contact has read the message, one when it is on their device. Between phones with 0.3.0; they can be turned off, and then you do not see those of the others either.
+- "Look for a new version" in the settings now downloads and installs it from the app. With a proxy it goes through the proxy.
+
+*Italiano*
+
+> L'app può aggiornarsi da sola. Questa versione va ancora installata a mano sopra la vecchia: chiave, chat e impostazioni restano.
+
+### Novità
+- **Aggiornamenti automatici**, spenti finché non li attivi: una volta al giorno controlla su GitHub, scarica la nuova versione e ne verifica la firma. Da Android 12 si installa da sola mentre non la usi, a meno che si perda qualcosa (chat non salvate, file in viaggio, inviti aperti); altrimenti te lo chiede.
+- **Conferme di lettura**: due spunte quando il contatto ha letto il messaggio, una quando è arrivato sul suo dispositivo. Tra telefoni con la 0.3.0; si possono spegnere, e allora non vedi nemmeno quelle degli altri.
+- "Cerca una nuova versione" nelle impostazioni ora la scarica e la installa dall'app. Se c'è un proxy passa da lì.
+
 ## 0.2.0 - 2026-12-26
 
 > Resync, your own look, less battery, more privacy. Install it over 0.1.0: key, chats and settings stay.

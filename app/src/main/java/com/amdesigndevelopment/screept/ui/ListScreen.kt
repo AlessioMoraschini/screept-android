@@ -70,6 +70,7 @@ fun ListScreen(ui: Ui) {
 /** What waits for an answer and does not belong to one chat only */
 @Composable
 fun GlobalBanners(ui: Ui) {
+    UpdateBanner(ui)
     for (o in ui.state.offers.take(2)) {
         val text = stringResource(R.string.group_offer, o.who, o.groupName) + if (o.wantsPast) " " + stringResource(R.string.group_offer_past) else ""
         Banner(text, true, stringResource(R.string.reject) to { ui.chat.declineOffer(o) }, stringResource(R.string.accept) to { ui.chat.acceptOffer(o) })
