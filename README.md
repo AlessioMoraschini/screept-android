@@ -40,7 +40,7 @@ Operators do not let anybody call a phone on mobile data, so invites are better 
 To receive messages while closed the app keeps a connection and a permanent notification: there is no push service, so nobody else
 learns when you are written to, but it uses some battery: the settings have three modes, and can turn it off.
 
-Known limit: when a PC with ScreepT 0.9.124 invites *through a relay*, it does not remember the relay for that chat, and the two do not meet again after
+Known limit: when a PC with ScreepT 0.9.126 or older invites *through a relay*, it does not remember the relay for that chat, and the two do not meet again after
 the first time. On the PC, write the relay in the details of the contact. Invites made on the phone are not affected.
 
 ## Build

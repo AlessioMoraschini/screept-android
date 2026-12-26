@@ -59,6 +59,9 @@ private fun ColumnScope.Resync(ui: Ui, p: Person, tried: Boolean) {
     if (!online && tried) Body(stringResource(R.string.resync_text, p.name))
 }
 
+/** No more than a day: an invite lives in the memory of the app */
+private val inviteDurations = listOf(10, 30, 60, 6 * 60, 12 * 60, 24 * 60)
+
 @Composable
 fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
     val context = LocalContext.current
@@ -71,6 +74,7 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
     var viaRelay by rememberSaveable { mutableStateOf(relay && (again != null || ui.chat.transport == Transport.MOBILE || ui.chat.prefs.onlyProxy.on)) }
     var address by rememberSaveable { mutableStateOf("") }
     val lost = again?.let { ui.state.people[it] }
+    val minutes by ui.chat.prefs.inviteMinutes.flow.collectAsState()
     // already online when the page was opened: it is not a reason to leave it
     val wasOnline = remember { lost?.link == Link.ONLINE }
     var tried by rememberSaveable { mutableStateOf(again == null) }
@@ -80,7 +84,7 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
         invite = null
         scope.launch {
             try {
-                invite = ui.chat.invite(groupId, viaRelay && relay, address, 30, again)
+                invite = ui.chat.invite(groupId, viaRelay && relay, address, ui.chat.prefs.inviteMinutes.value, again)
                 state = Chat.InviteState.WAITING
                 problem = null
             } catch (e: Exception) { problem = Problems.text(context, e.message ?: e.toString()) }
@@ -137,6 +141,15 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
                 Secondary(stringResource(R.string.copy), Modifier.fillMaxWidth(), icon = Icons.Default.ContentCopy) { copy(context, i.text) }
             } else Primary(stringResource(R.string.invite_new), Modifier.fillMaxWidth()) { create() }
         }
+        Body(stringResource(R.string.invite_valid))
+        Options(minutes, inviteDurations.map { it to if (it < 60) stringResource(R.string.invite_minutes, it) else stringResource(R.string.invite_hours, it / 60) }) {
+            // not while one is being made, or that one would stay valid with nobody seeing it
+            if (it != minutes && (invite != null || problem != null)) {
+                ui.chat.prefs.inviteMinutes.value = it
+                if (state != Chat.InviteState.USED) create()
+            }
+        }
+        Hint(stringResource(R.string.invite_valid_note))
         if (lost != null) {
             Secondary(stringResource(R.string.resync_received, lost.name), Modifier.fillMaxWidth(), icon = Icons.Default.QrCodeScanner) { ui.replace(Screen.Join("")) }
             Hint(stringResource(R.string.resync_open_note))

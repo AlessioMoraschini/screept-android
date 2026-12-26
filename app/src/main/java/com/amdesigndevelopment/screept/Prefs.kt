@@ -59,6 +59,8 @@ class Prefs(context: Context) {
     val keepOpen = Flag("keep_open", true)
     /** What a new chat starts with; each one can be changed */
     val saveChats = Flag("save_chats", true)
+    /** How long the invites last: the last choice */
+    val inviteMinutes = Number("invite_minutes", 30)
     /** Messages older than this are deleted from this phone; 0 = never */
     val keepDays = Number("keep_days", 0)
     /** Place, date and camera are taken out of the pictures before they leave */

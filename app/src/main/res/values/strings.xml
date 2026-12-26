@@ -93,6 +93,10 @@
     <string name="invite_used">Done: the invite was used.</string>
     <string name="invite_expired">The invite has expired</string>
     <string name="invite_new">New invite</string>
+    <string name="invite_valid">Valid for</string>
+    <string name="invite_minutes">%1$d min</string>
+    <string name="invite_hours">%1$d h</string>
+    <string name="invite_valid_note">It works only while ScreepT keeps running on this phone. If you change the duration the code changes too: share the new one.</string>
     <string name="invite_lan">This invite works on the same Wi-Fi. With somebody elsewhere it is better that the PC makes the invite.</string>
     <string name="invite_mobile">You are on mobile data: the operator does not let anybody call this phone, so this invite would not work. Let the PC make the invite and scan it here, or go on Wi-Fi.</string>
     <string name="invite_none">No network: connect to a Wi-Fi first.</string>

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 - 2026-12-26
+
+> You choose how long an invite lasts.
+
+### New
+- **Duration of the invites**: 10 or 30 minutes, 1, 6, 12 or 24 hours. The app remembers the last choice. An invite is still good for one person, once, and only while ScreepT keeps running on the phone.
+
+### Improved
+- An invite already used or cancelled no longer delays an automatic update.
+
+*Italiano*
+
+> Scegli tu quanto dura un invito.
+
+### Novità
+- **Durata degli inviti**: 10 o 30 minuti, 1, 6, 12 o 24 ore. L'app ricorda l'ultima scelta. Un invito vale sempre per una persona, una volta sola, e solo finché ScreepT resta attivo sul telefono.
+
+### Migliorato
+- Un invito già usato o annullato non ritarda più un aggiornamento automatico.
+
 ## 0.3.0 - 2026-12-26
 
 > The app can update itself. This version still has to be installed by hand over the old one: key, chats and settings stay.

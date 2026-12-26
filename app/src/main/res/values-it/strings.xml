@@ -93,6 +93,10 @@
     <string name="invite_used">Fatto: l\'invito è stato usato.</string>
     <string name="invite_expired">L\'invito è scaduto</string>
     <string name="invite_new">Nuovo invito</string>
+    <string name="invite_valid">Valido per</string>
+    <string name="invite_minutes">%1$d min</string>
+    <string name="invite_hours">%1$d h</string>
+    <string name="invite_valid_note">Funziona solo finché ScreepT resta attivo su questo telefono. Se cambi la durata cambia anche il codice: condividi quello nuovo.</string>
     <string name="invite_lan">Questo invito funziona sulla stessa Wi-Fi. Con chi è altrove conviene che sia il PC a creare l\'invito.</string>
     <string name="invite_mobile">Sei sui dati mobili: l\'operatore non permette a nessuno di chiamare questo telefono, quindi questo invito non funzionerebbe. Fai creare l\'invito al PC e inquadralo qui, oppure passa alla Wi-Fi.</string>
     <string name="invite_none">Nessuna rete: collegati prima a una Wi-Fi.</string>

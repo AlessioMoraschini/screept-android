@@ -213,7 +213,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         synchronized(lock) {
             chats.clear(); unread.clear(); known.clear()
         }
-        relayInvites.clear(); resyncs.clear(); saveChoice.clear()
+        relayInvites.clear(); openInvites.clear(); resyncs.clear(); saveChoice.clear()
         Files.forget(context)
         _requests.value = emptyList()
         _phase.value = Phase.CLOSED
@@ -598,8 +598,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     data class Invite(val text: String, val link: LinkInvite, val groupId: String?)
 
-    /** Until when an invite made by us may be used: it lives only in the memory */
-    @Volatile private var invitedUntil = 0L
+    /** The invites made by us that may still be used: they live only in the memory */
+    private val openInvites = java.util.concurrent.CopyOnWriteArrayList<LinkInvite>()
 
     /** The proxy of the chat, for anything else that leaves the app; null = none is set */
     fun proxy(): Proxy? {
@@ -612,7 +612,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** Nothing would be lost by ending the app now: chats that are not saved, files on their way, invites, who waits for an answer */
     fun canRestart(): Boolean {
         val m = manager ?: return false
-        if (System.currentTimeMillis() < invitedUntil || waitingRequests.isNotEmpty()) return false
+        openInvites.removeAll { !m.isPending(it) }
+        if (openInvites.isNotEmpty() || waitingRequests.isNotEmpty()) return false
         return synchronized(lock) { m.contacts().all { c -> chats[c.id()].orEmpty().let { l -> (c.isPersistent || l.isEmpty()) && l.none { it.file?.done != null } } } }
     }
 
@@ -621,13 +622,14 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val hints = split(address)
         // an invite lists the addresses of this phone, unless it goes through a relay
         if (prefs.onlyProxy.on && !(viaRelay && m.relay().isNotEmpty())) throw IOException(context.getString(R.string.only_proxy_invite))
-        invitedUntil = maxOf(invitedUntil, System.currentTimeMillis() + minutes * 60_000L)
-        if (groupId == null) m.createInvite(viaRelay, hints, minutes).let {
+        val made = if (groupId == null) m.createInvite(viaRelay, hints, minutes).let {
             if (it.isBehindNat) relayInvites += it
             if (again != null) resyncs[again] = it
             Invite(it.toText(), it, null)
         }
         else m.groups().invite(groupId, viaRelay, hints, minutes).let { Invite(it.toText(), LinkInvite.parse(it.linkInvite()), groupId) }
+        openInvites += made.link
+        made
     }
 
     enum class InviteState { WAITING, USED, EXPIRED }
