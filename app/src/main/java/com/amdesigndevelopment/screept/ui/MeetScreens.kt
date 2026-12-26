@@ -296,8 +296,8 @@ private fun PersonDetails(ui: Ui, p: Person, delete: () -> Unit) {
     val badRelay = wrong.takeIf { relay.isNotBlank() && !Chat.isAddress(relay) }
     Page(p.name, ui::back) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(p.name, p.id, p.avatar, 72.dp, p.link)
-            Column(Modifier.padding(start = 16.dp)) { Body(stateText(p.link, p.lastSeen)); if (p.queued > 0) Hint(stringResource(R.string.queued, p.queued)) }
+            Avatar(p.name, p.id, p.avatar, 72.dp, p.shown)
+            Column(Modifier.padding(start = 16.dp)) { Body(stateText(p.shown, p.lastSeen)); if (p.queued > 0) Hint(stringResource(R.string.queued, p.queued)) }
         }
         Primary(stringResource(R.string.resync), Modifier.fillMaxWidth(), icon = Icons.Default.Sync) { ui.go(Screen.Invite(null, p.id)) }
         Secondary(stringResource(if (p.verified) R.string.verified else R.string.verify), Modifier.fillMaxWidth(), icon = if (p.verified) Icons.Default.VerifiedUser else Icons.Default.Shield) { ui.go(Screen.Safety(p.id)) }

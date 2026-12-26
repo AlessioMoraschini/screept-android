@@ -11,6 +11,7 @@
 - Photos leave without place, date, camera and original name. Messages can be deleted after 1, 7 or 30 days. "Strictest settings", "Only through the proxy" (Tor), "Wipe everything".
 
 ### Improved
+- "Online" now means that the contact has the app on the screen, not just connected in the background. Between phones with 0.2.0; it can be turned off. The PC and 0.1.0 do not say it yet: for them it still means connected.
 - Battery: the processor sleeps while you are connected and wakes up for a moment every minute. Three modes to choose from.
 - Screenshots are blocked and the text is not shown in notifications, unless you turn them on in the settings.
 
@@ -28,6 +29,7 @@
 - Le foto partono senza luogo, data, fotocamera e nome originale. I messaggi si possono eliminare dopo 1, 7 o 30 giorni. "Protezione massima", "Solo tramite il proxy" (Tor), "Cancella tutto".
 
 ### Migliorato
+- "Online" ora vuol dire che il contatto ha l'app sullo schermo, non che è solo connesso in background. Vale tra telefoni con la 0.2.0 e si può spegnere. Il PC e la 0.1.0 non lo dicono ancora: per loro vuol dire connesso.
 - Batteria: il processore dorme mentre sei connesso e si sveglia un attimo ogni minuto. Tre modalità a scelta.
 - Screenshot bloccati e testo nascosto nelle notifiche, salvo riattivarli nelle impostazioni.
 

@@ -73,6 +73,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val relayInvites = java.util.concurrent.CopyOnWriteArrayList<LinkInvite>()
     /** Invites made to find somebody again: contact id to invite. Whoever uses one with another key is not that person */
     private val resyncs = ConcurrentHashMap<String, LinkInvite>()
+    /** Who has the app in front; missing = a version that does not say it (the PC, 0.1.0). With when each one left it */
+    private val inFront = ConcurrentHashMap<String, Boolean>()
+    private val leftAt = ConcurrentHashMap<String, Long>()
+    /** What each connected contact was told about this phone */
+    private val told = ConcurrentHashMap<String, Boolean>()
     /** "Save this chat" chosen before the contact exists */
     private val saveChoice = ConcurrentHashMap<String, Boolean>()
     private val waitingRequests = ConcurrentHashMap<String, LinkSessionManager.ContactRequest>()
@@ -113,6 +118,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     init {
         scope.launch { prefs.keepDays.flow.collect { expire() } }
+        scope.launch { prefs.showPresence.flow.collect { tellPresence() } }
     }
 
     private fun refresh() { changes.trySend(Unit) }
@@ -302,12 +308,33 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     fun screen(visible: Boolean) {
         this.visible = visible
+        tellPresence()
         if (visible) {
             Files.sweepLent(context)
             scope.launch { expire() }
             seen()
             refresh()
         }
+    }
+
+    /**
+     * Tells who is connected if the app is in front. The engine has no frame for this: it goes as "delete the text X" where X is a text that
+     * nobody ever wrote, so the versions that do not know it look for it, do not find it and do nothing.
+     */
+    private fun tellPresence() {
+        scope.launch(inOrder) {
+            val m = manager ?: return@launch
+            val here = visible && prefs.showPresence.on
+            for (c in m.contacts()) {
+                if (c.state() != LinkContact.State.ONLINE || c.peerLevel() < LinkFiles.LEVEL_FILES || told[c.id()] == here) continue
+                if (m.sendDelete(c, if (here) HERE else NOT_HERE)) told[c.id()] = here
+            }
+        }
+    }
+
+    private fun presence(id: String, here: Boolean) {
+        if (inFront.put(id, here) != false && !here) leftAt[id] = System.currentTimeMillis()
+        refresh()
     }
 
     fun show(key: String?) {
@@ -682,7 +709,14 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val events = object : LinkSessionManager.Events {
 
         override fun stateChanged(contact: LinkContact) {
-            if (contact.state() == LinkContact.State.ONLINE) ChatService.busy() else typingUntil.remove(contact.id())
+            if (contact.state() == LinkContact.State.ONLINE) {
+                ChatService.busy()
+                tellPresence()
+            } else {
+                typingUntil.remove(contact.id())
+                told.remove(contact.id())
+                if (inFront[contact.id()] == true) presence(contact.id(), false)
+            }
             if (synchronized(lock) { contact.id() in chats }) markWaiting(contact)
             ChatService.onlineChanged(context, onlineCount)
             refresh()
@@ -717,6 +751,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         }
 
         override fun messageDeleted(contact: LinkContact, tag: ByteArray) {
+            if (tag.contentEquals(HERE_TAG)) return presence(contact.id(), true)
+            if (tag.contentEquals(NOT_HERE_TAG)) return presence(contact.id(), false)
             val line = synchronized(lock) {
                 chats[contact.id()]?.lastOrNull { !it.mine && it.file == null && LinkSessionManager.textTag(it.text).contentEquals(tag) }
             }
@@ -845,11 +881,12 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val now = System.currentTimeMillis()
         val link = Link.valueOf(c.state().name)
         if (link == Link.ONLINE) awaySince.remove(c.id()) else awaySince.putIfAbsent(c.id(), now)
+        val behind = inFront[c.id()] == false
         return Person(
-            c.id(), c.name(), c.isNameCustom, link, c.lastSeen(), c.queued(), synchronized(lock) { unread[c.id()] ?: 0 }, c.avatar(), c.isVerified,
+            c.id(), c.name(), c.isNameCustom, link, if (behind) leftAt[c.id()] ?: 0 else c.lastSeen(), c.queued(), synchronized(lock) { unread[c.id()] ?: 0 }, c.avatar(), c.isVerified,
             c.isPersistent, c.viaServer(), c.serverHandle().isNotEmpty(), c.addresses(), c.relay(), m.safetyNumber(c),
             (typingUntil[c.id()] ?: 0) > now, awaySince[c.id()]?.let { now - it > AWAY_MILLIS } == true, m.meetsWithoutAddress(c),
-            "c" + c.id() in favourites, m.groups().sharedWith(c),
+            "c" + c.id() in favourites, m.groups().sharedWith(c), if (link == Link.ONLINE && behind) Link.AWAY else link,
         )
     }
 
@@ -882,7 +919,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val rows = people.values.map { p ->
             val last = lines[p.id]?.lastOrNull()
             ChatEntry("c" + p.id, p.name, false, last?.let { (if (it.mine) "$me: " else "") + (it.file?.let { f -> "📎 " + f.name } ?: it.text.replace('\n', ' ')) }.orEmpty(),
-                last?.time ?: p.lastSeen, p.unread, p.link, p.avatar, p.favourite, false, p.queued > 0)
+                last?.time ?: p.lastSeen, p.unread, p.shown, p.avatar, p.favourite, false, p.queued > 0)
         } + groups.values.map { g ->
             val last = g.lines.lastOrNull()
             ChatEntry("g" + g.id, g.title, true, last?.let { (if (it.mine) me else it.author.orEmpty()) + ": " + it.text.replace('\n', ' ') }.orEmpty(),
@@ -899,6 +936,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         private const val TAG = "ScreepT"
         const val REQUEST_KEY = "request"
         private const val REQUEST_MILLIS = 115_000L // the engine gives up at 120 s
+        private const val HERE = "screept:presence:in-front"
+        private const val NOT_HERE = "screept:presence:behind"
+        private val HERE_TAG = LinkSessionManager.textTag(HERE)
+        private val NOT_HERE_TAG = LinkSessionManager.textTag(NOT_HERE)
         private const val JUST_GONE_MILLIS = 5 * 60_000L
         private const val AWAY_MILLIS = 15_000L
         const val MAX_TEXT = 20000

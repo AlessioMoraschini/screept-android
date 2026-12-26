@@ -72,10 +72,10 @@ fun TalkScreen(ui: Ui, key: String) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(ui::back) { Icon(Icons.Default.ArrowBackIosNew, stringResource(R.string.back), Modifier.size(20.dp), tint = colors.text) }
             Row(Modifier.weight(1f).clip(corner).clickable { ui.go(Screen.Details(key)) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(person?.name ?: group!!.title, id, person?.avatar, 40.dp, person?.link, group != null)
+                Avatar(person?.name ?: group!!.title, id, person?.avatar, 40.dp, person?.shown, group != null)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(person?.name ?: group!!.title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle(person, group), color = if (person != null && (person.typing || person.link == Link.ONLINE)) colors.accent else colors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle(person, group), color = if (person != null && (person.typing || person.shown == Link.ONLINE)) colors.accent else colors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (person != null) IconButton({ ui.go(Screen.Invite(null, id)) }) {
@@ -134,7 +134,7 @@ fun TalkScreen(ui: Ui, key: String) {
 private fun subtitle(p: Person?, g: Group?): String {
     if (p == null) return groupState(g) + if (g!!.joining || g.left || g.members.size < 2) "" else ": " + g.members.joinToString { it.name }
     if (p.typing) return stringResource(R.string.typing)
-    return stateText(p.link, p.lastSeen) + if (p.queued > 0) "  -  " + stringResource(R.string.queued, p.queued) else ""
+    return stateText(p.shown, p.lastSeen) + if (p.queued > 0) "  -  " + stringResource(R.string.queued, p.queued) else ""
 }
 
 @Composable

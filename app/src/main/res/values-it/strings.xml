@@ -302,6 +302,9 @@
     <string name="clear_chat_text">Eliminare da questo telefono tutti i messaggi e i file con %1$s? Il contatto resta, e conserva la sua copia.</string>
     <string name="save_chat_stop">Non salvare più</string>
     <string name="not_saved">Non salvata: si perde quando l\'app si chiude</string>
+    <string name="behind">In background</string>
+    <string name="show_presence">Mostra quando ho l\'app aperta</string>
+    <string name="show_presence_note">I contatti ti vedono online solo mentre ScreepT è sullo schermo. Spento: mai. Possono comunque accorgersi che il telefono è connesso.</string>
     <string name="clean_photos">Togli luogo, data e fotocamera dalle foto</string>
     <string name="clean_photos_note">Cambia anche il nome del file. Video e documenti partono così come sono, e possono dire chi li ha fatti e dove.</string>
     <string name="save_new_chats">Salva le nuove chat su questo telefono</string>
@@ -316,7 +319,7 @@
     <string name="settings_security">Privacy e sicurezza</string>
     <string name="security_note">Sperimentale: nessuno ha ancora verificato protocollo e codice. Non affidarle da sola la tua sicurezza o la tua libertà.</string>
     <string name="strict">Protezione massima</string>
-    <string name="strict_text">In un colpo solo: niente screenshot, niente testo nelle notifiche, niente metadati nelle foto, impronta o PIN a ogni apertura, e password non più conservata sul telefono.\n\nQuando Android chiude l\'app o il telefono si riavvia, sei offline finché non scrivi la password.</string>
+    <string name="strict_text">In un colpo solo: niente screenshot, niente testo nelle notifiche, niente metadati nelle foto, nessuno vede quando hai l\'app aperta, impronta o PIN a ogni apertura, e password non più conservata sul telefono.\n\nQuando Android chiude l\'app o il telefono si riavvia, sei offline finché non scrivi la password.</string>
     <string name="strict_go">Attiva</string>
     <string name="lock_at_once">Subito</string>
     <string name="lock_minutes">Dopo %1$d min</string>
@@ -326,7 +329,7 @@
     <string name="keep_week">7 giorni</string>
     <string name="keep_month">30 giorni</string>
     <string name="keep_note">I più vecchi vengono eliminati solo da questo telefono. I gruppi non sono compresi.</string>
-    <string name="keep_confirm">I messaggi e i file più vecchi di %1$d giorni vengono eliminati da questo telefono ora, e d\'ora in poi.</string>
+    <string name="keep_confirm">I messaggi e i file più vecchi di %1$d ore vengono eliminati da questo telefono ora, e d\'ora in poi.</string>
     <string name="wipe">Cancella tutto…</string>
     <string name="wipe_text">Chiave, contatti, messaggi, file e impostazioni vengono cancellati da questo telefono e l\'app si chiude. Non si torna indietro, e nessuno viene avvisato.</string>
     <string name="wipe_go">Cancella tutto</string>

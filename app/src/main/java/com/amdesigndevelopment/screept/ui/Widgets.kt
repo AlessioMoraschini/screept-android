@@ -232,6 +232,7 @@ object Times {
 fun stateText(link: Link, lastSeen: Long): String = when {
     link == Link.ONLINE -> stringResource(R.string.online)
     lastSeen > 0 -> stringResource(R.string.last_seen, Times.long(LocalContext.current, lastSeen))
+    link == Link.AWAY -> stringResource(R.string.behind)
     link == Link.CONNECTING -> stringResource(R.string.connecting)
     else -> stringResource(R.string.offline)
 }

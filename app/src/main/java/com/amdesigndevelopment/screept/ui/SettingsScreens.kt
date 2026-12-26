@@ -172,6 +172,7 @@ fun SettingsScreen(ui: Ui) {
         val lock by prefs.lock.flow.collectAsState()
         val lockAfter by prefs.lockAfter.flow.collectAsState()
         if (lock) Options(lockAfter, listOf(0 to stringResource(R.string.lock_at_once), 60 to stringResource(R.string.lock_minutes, 1), 300 to stringResource(R.string.lock_minutes, 5))) { prefs.lockAfter.value = it }
+        Flag(prefs.showPresence, R.string.show_presence, R.string.show_presence_note)
         Flag(prefs.cleanPhotos, R.string.clean_photos, R.string.clean_photos_note)
         Body(stringResource(R.string.keep_title))
         val keep by prefs.keepDays.flow.collectAsState()
@@ -205,6 +206,7 @@ fun SettingsScreen(ui: Ui) {
         prefs.hideContent.on = true
         prefs.preview.on = false
         prefs.cleanPhotos.on = true
+        prefs.showPresence.on = false
         prefs.lock.on = secure
         prefs.lockAfter.value = 0
         prefs.keepOpen.on = false
@@ -212,7 +214,7 @@ fun SettingsScreen(ui: Ui) {
         if (!secure) Toast.makeText(context, R.string.settings_lock_none, Toast.LENGTH_LONG).show()
     }
     shorter?.let { days ->
-        Ask(stringResource(R.string.keep_title), stringResource(R.string.keep_confirm, days), stringResource(R.string.delete), true, { shorter = null }) { prefs.keepDays.value = days; shorter = null }
+        Ask(stringResource(R.string.keep_title), stringResource(R.string.keep_confirm, days * 24), stringResource(R.string.delete), true, { shorter = null }) { prefs.keepDays.value = days; shorter = null }
     }
     if (wiping) Ask(stringResource(R.string.wipe), stringResource(R.string.wipe_text), stringResource(R.string.wipe_go), true, { wiping = false }) {
         wiping = false

@@ -153,6 +153,7 @@ class ChatService : Service() {
 
     override fun onDestroy() {
         running = null
+        if (!(application as App).visible) Files.forget(this) // from now on no alarm would do it
         main.removeCallbacks(giveUp)
         unregisterReceiver(sleepChanged)
         alarms.cancel(tick)

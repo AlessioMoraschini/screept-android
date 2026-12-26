@@ -12,13 +12,14 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 | Somebody in the middle | The invite carries the fingerprint of the key; the safety number is compared by voice |
 | A server that is attacked or ordered to talk | There is none by default: no account, no phone number, no push service |
 | Who finds the phone locked | Files sealed with a key protected by the password; no text in notifications by default; replying needs the phone unlocked |
-| Who looks at the screen or at the recent apps | Screenshots blocked by default; no picture of the last screen left on the disk (Android 13+) |
+| Who looks at the screen or at the recent apps | Screenshots blocked by default; Android is asked not to keep a picture of the last screen (13+) |
 | Metadata in photos | Place, date, camera, thumbnails and original name removed before sending, by default |
 
 ## What it does not protect
 
 - **Your address.** Who you write to, and who watches either network, sees the two IP addresses and when you are connected. Only a proxy such as Tor together with
   a relay ("Only through the proxy") hides them, and an invite that does not go through a relay contains the addresses of the phone.
+- **When you have the app open.** Contacts with 0.2.0 see it, unless "Show when I have the app open" is off. That the phone is connected can be noticed anyway.
 - **A compromised phone.** Spyware, a malicious keyboard or an unlocked phone in other hands read everything. Android only *asks* keyboards not to learn.
 - **"Open by itself"** (on by default) keeps the password sealed by the Android Keystore: who can break the running system can open the chat. "Strictest settings" turns it off.
 - **The memory chips.** Deleted files are unlinked, not overwritten: flash memory does not allow to promise more. With the password, remains could be decrypted.
@@ -33,7 +34,7 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 
 1. Attachments of a chat "not saved" were written on the disk with the lasting key, until the next start. Now a key that lives only in memory.
 2. Turning "save" off deleted the log but not the attachments.
-3. Copies in clear made to open or share a file stayed until the process ended, even for days. Now about half an hour at most, and at every lock.
+3. Copies in clear made to open or share a file stayed until the process ended, even for days. Now they go at every lock, when the chat closes in the background, and otherwise at the first check after 10 minutes (every 15 minutes, less often in deep sleep). If Android kills the app they go at the next start.
 4. Photos left with GPS, date, camera and name.
 5. Text of the messages in notifications was on by default, and Android can keep their history.
 6. Late news of a deleted chat could write it again on the disk.

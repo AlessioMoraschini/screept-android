@@ -26,7 +26,8 @@ data class Msg(
     private companion object { val next = AtomicLong() }
 }
 
-enum class Link { OFFLINE, CONNECTING, ONLINE }
+/** AWAY = connected, but without the app on the screen: only for show, see [Person.shown] */
+enum class Link { OFFLINE, CONNECTING, ONLINE, AWAY }
 
 data class Person(
     val id: String, val name: String, val nameCustom: Boolean, val link: Link, val lastSeen: Long, val queued: Int, val unread: Int,
@@ -34,6 +35,8 @@ data class Person(
     val addresses: List<String>, val relay: String, val safety: String, val typing: Boolean,
     /** Not reachable for a while; [meets] = it will be found again even if both addresses change */
     val away: Boolean, val meets: Boolean, val favourite: Boolean, val sharedGroups: List<String>,
+    /** What the owner of this phone reads: "online" is who has the app in front, not who is just reachable */
+    val shown: Link,
 )
 
 data class Vote(val group: String, val id: String, val rejoin: Boolean, val who: String, val approvals: Int, val required: Int) {

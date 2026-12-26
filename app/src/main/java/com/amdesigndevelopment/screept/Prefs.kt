@@ -63,6 +63,8 @@ class Prefs(context: Context) {
     val keepDays = Number("keep_days", 0)
     /** Place, date and camera are taken out of the pictures before they leave */
     val cleanPhotos = Flag("clean_photos", true)
+    /** Contacts see when the app is on the screen */
+    val showPresence = Flag("show_presence", true)
     /** Nothing goes out, and nobody comes in, except through the proxy */
     val onlyProxy = Flag("only_proxy", false)
 

@@ -302,6 +302,9 @@
     <string name="clear_chat_text">Delete all the messages and files with %1$s from this phone? The contact stays, and keeps their own copy.</string>
     <string name="save_chat_stop">Stop saving</string>
     <string name="not_saved">Not saved: it is lost when the app closes</string>
+    <string name="behind">In the background</string>
+    <string name="show_presence">Show when I have the app open</string>
+    <string name="show_presence_note">Contacts see you online only while ScreepT is on the screen. Off: never. They can still notice that the phone is connected.</string>
     <string name="clean_photos">Remove place, date and camera from photos</string>
     <string name="clean_photos_note">The name of the file is changed too. Videos and documents leave as they are, and may say who made them and where.</string>
     <string name="save_new_chats">Save new chats on this phone</string>
@@ -316,7 +319,7 @@
     <string name="settings_security">Privacy and security</string>
     <string name="security_note">Experimental: nobody has audited the protocol and the code yet. Do not entrust your safety or your freedom to it alone.</string>
     <string name="strict">Strictest settings</string>
-    <string name="strict_text">In one step: no screenshots, no text in the notifications, no metadata in photos, fingerprint or PIN every time you open the app, and the password no longer kept on the phone.\n\nWhen Android closes the app or the phone restarts, you are offline until you type the password.</string>
+    <string name="strict_text">In one step: no screenshots, no text in the notifications, no metadata in photos, nobody sees when you have the app open, fingerprint or PIN every time you open the app, and the password no longer kept on the phone.\n\nWhen Android closes the app or the phone restarts, you are offline until you type the password.</string>
     <string name="strict_go">Turn on</string>
     <string name="lock_at_once">At once</string>
     <string name="lock_minutes">After %1$d min</string>
@@ -326,7 +329,7 @@
     <string name="keep_week">7 days</string>
     <string name="keep_month">30 days</string>
     <string name="keep_note">Older ones are deleted from this phone only. Groups are not included.</string>
-    <string name="keep_confirm">Messages and files older than %1$d days are deleted from this phone now, and from now on.</string>
+    <string name="keep_confirm">Messages and files older than %1$d hours are deleted from this phone now, and from now on.</string>
     <string name="wipe">Wipe everything…</string>
     <string name="wipe_text">Key, contacts, messages, files and settings are deleted from this phone and the app closes. There is no way back, and nobody is told.</string>
     <string name="wipe_go">Wipe everything</string>
