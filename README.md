@@ -3,7 +3,7 @@
 The secure chat of [ScreepT](https://github.com/AlessioMoraschini/ScreepT_Repository), on the phone: phone to PC and phone to phone, end-to-end encrypted,
 with a hybrid post-quantum key exchange, no account and no phone number.
 
-**Experimental: the protocol and the code have not been audited.** Do not trust your safety to it.
+**Experimental: the protocol and the code have not been audited.** Do not trust your safety to it. What it protects and what it does not: [SECURITY.md](SECURITY.md).
 
 [Download the APK](https://github.com/AlessioMoraschini/screept-android/releases/latest) (Android 8 or later). *In italiano: più sotto.*
 
@@ -20,7 +20,12 @@ The phone has a key of its own: for your contacts it is one more person. Do not 
 ## What it does
 
 Chats, files up to 50 MB, groups (up to 8 people, no files), replies from the notification, sharing from and to other apps, safety numbers, relay, SOCKS5
-proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted, unless you turn that off. English and Italian, dark and light.
+proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted, unless you turn that off for a chat. Photos leave without place and date.
+Themes, colours and backgrounds. English and Italian.
+
+**Update**: install the new APK over the old one. Key, chats and settings stay. The app never looks for updates by itself.
+
+**Somebody cannot be reached any more?** The Resync button at the top of the chat calls them, then makes an invite: used by them, it continues the same chat.
 
 ## On a mobile network
 
@@ -32,7 +37,7 @@ proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted,
 
 Operators do not let anybody call a phone on mobile data, so invites are better made on the PC.
 To receive messages while closed the app keeps a connection and a permanent notification: there is no push service, so nobody else
-learns when you are written to, but it uses some battery. It can be turned off in the settings.
+learns when you are written to, but it uses some battery: the settings have three modes, and can turn it off.
 
 Known limit: when a PC with ScreepT 0.9.124 invites *through a relay*, it does not remember the relay for that chat, and the two do not meet again after
 the first time. On the PC, write the relay in the details of the contact. Invites made on the phone are not affected.
@@ -57,6 +62,7 @@ git clone --recurse-submodules https://github.com/AlessioMoraschini/screept-andr
 
 La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata end-to-end, senza account né numero. **Sperimentale, mai verificata da terzi.**
 Per iniziare: sul PC "Invita qualcuno", sul telefono (stessa Wi-Fi) "Ho un invito" e inquadra il QR, poi confrontate il numero di sicurezza.
+Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
 Fuori casa, con i dati mobili, serve che il PC sia raggiungibile da internet, oppure un relay o il SCPT Link Server attivato per quella chat da entrambe le parti.
 
 ## License

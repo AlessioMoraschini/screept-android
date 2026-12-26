@@ -181,9 +181,9 @@ fun SafetyNumber(number: String) = Text(number, Modifier.fillMaxWidth().clip(cor
     fontFamily = FontFamily.Monospace, fontSize = 18.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
 
 @Composable
-fun Ask(title: String?, text: String, yes: String, danger: Boolean = false, onNo: () -> Unit, onYes: () -> Unit) = AlertDialog(
+fun Ask(title: String?, text: String, yes: String, danger: Boolean = false, onNo: () -> Unit, more: @Composable () -> Unit = {}, onYes: () -> Unit) = AlertDialog(
     onDismissRequest = onNo, shape = RoundedCornerShape(10.dp), containerColor = colors.panel,
-    title = title?.let { { Text(it, fontSize = 18.sp) } }, text = { Column(Modifier.verticalScroll(rememberScrollState())) { Body(text) } },
+    title = title?.let { { Text(it, fontSize = 18.sp) } }, text = { Column(Modifier.verticalScroll(rememberScrollState())) { Body(text); more() } },
     confirmButton = { TextButton(onYes) { Text(yes, color = if (danger) colors.danger else colors.accent, fontWeight = FontWeight.Bold) } },
     dismissButton = { TextButton(onNo) { Text(stringResource(R.string.cancel), color = colors.muted) } },
 )

@@ -2,6 +2,7 @@ package com.amdesigndevelopment.screept.ui
 
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -28,13 +30,33 @@ import screept.crypter.group.GroupInvite
 import screept.crypter.link.LinkGroups
 
 @Composable
-fun Scrolling(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = content)
+fun Scrolling(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), content = content)
 
 /** Whether a chat may use the server, with what it means: the same choice of the desktop */
 @Composable
 fun Routing(ui: Ui, on: Boolean, change: (Boolean) -> Unit) {
     val server = ui.state.server.url.isNotEmpty()
     Toggle(stringResource(R.string.route_switch), stringResource(if (!server) R.string.route_no_server else if (on) R.string.route_on else R.string.route_off), on && server, server, change)
+}
+
+/**
+ * Finds again a contact who cannot be reached (we changed address, or they did, or both): first it calls, then it offers an invite.
+ * The engine recognises the key of who uses it, so the same chat goes on, with what was still waiting to leave.
+ */
+@Composable
+private fun ColumnScope.Resync(ui: Ui, p: Person, tried: Boolean) {
+    val online = p.link == Link.ONLINE
+    Row(Modifier.fillMaxWidth().clip(corner).background(colors.field).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(p.name, p.id, p.avatar, 44.dp, p.link, back = colors.field)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(stringResource(if (online) R.string.resync_done else if (tried) R.string.resync_missing else R.string.resync_calling, p.name),
+                color = if (online) colors.accent else colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (p.queued > 0) Hint(stringResource(R.string.queued, p.queued))
+        }
+    }
+    if (!online && !tried) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line)
+    if (online) Secondary(stringResource(R.string.resync_reconnect), Modifier.fillMaxWidth(), icon = Icons.Default.Sync) { ui.chat.reconnect(p.id) }
+    if (!online && tried) Body(stringResource(R.string.resync_text, p.name))
 }
 
 @Composable
@@ -44,31 +66,58 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
     var invite by remember { mutableStateOf<Chat.Invite?>(null) }
     var state by remember { mutableStateOf(Chat.InviteState.WAITING) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var viaRelay by rememberSaveable { mutableStateOf(false) }
-    var address by rememberSaveable { mutableStateOf("") }
     val relay = ui.state.relay.isNotEmpty()
+    // to find somebody again, and from mobile data, the relay is the way that works
+    var viaRelay by rememberSaveable { mutableStateOf(relay && (again != null || ui.chat.transport == Transport.MOBILE || ui.chat.prefs.onlyProxy.on)) }
+    var address by rememberSaveable { mutableStateOf("") }
+    val lost = again?.let { ui.state.people[it] }
+    // already online when the page was opened: it is not a reason to leave it
+    val wasOnline = remember { lost?.link == Link.ONLINE }
+    var tried by rememberSaveable { mutableStateOf(again == null) }
 
     fun create() {
         invite?.let(ui.chat::cancel)
         invite = null
         scope.launch {
             try {
-                invite = ui.chat.invite(groupId, viaRelay && relay, address, 30)
+                invite = ui.chat.invite(groupId, viaRelay && relay, address, 30, again)
                 state = Chat.InviteState.WAITING
                 problem = null
             } catch (e: Exception) { problem = Problems.text(context, e.message ?: e.toString()) }
         }
     }
-    LaunchedEffect(Unit) { create() }
+    LaunchedEffect(tried) {
+        if (!tried && !wasOnline) {
+            ui.chat.call(again!!)
+            delay(7000)
+            tried = true
+        } else if (tried && invite == null) create()
+    }
+    if (again != null) LaunchedEffect(lost?.link) {
+        if (lost?.link == Link.ONLINE && !wasOnline) {
+            invite?.let(ui.chat::cancel) // nobody else should use it
+            delay(1200) // the time to read it
+            ui.back()
+        }
+    }
     LaunchedEffect(invite) { while (true) { invite?.let { state = ui.chat.stateOf(it) }; delay(1000) } }
     // leaving the page does not cancel it: the person may be reading the text right now
 
     val title = when {
-        again != null -> stringResource(R.string.invite_again) + ": " + ui.state.people[again]?.name.orEmpty()
+        again != null -> stringResource(R.string.resync)
         groupId != null -> stringResource(R.string.invite_title_group, ui.state.groups[groupId]?.title.orEmpty())
         else -> stringResource(R.string.invite_title)
     }
     Page(title, ui::back) {
+        if (lost != null) {
+            Resync(ui, lost, tried)
+            if (lost.link == Link.ONLINE) return@Page
+            if (!tried) {
+                Secondary(stringResource(R.string.resync_now), Modifier.fillMaxWidth()) { tried = true }
+                return@Page
+            }
+        }
+        if (ui.state.socks.isNotEmpty() && !(viaRelay && relay)) Banner(stringResource(R.string.invite_shows_address), true)
         when {
             viaRelay && relay -> Hint(stringResource(R.string.invite_relay_info))
             ui.chat.transport == Transport.NONE -> Banner(stringResource(R.string.invite_none), true)
@@ -88,7 +137,10 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
                 Secondary(stringResource(R.string.copy), Modifier.fillMaxWidth(), icon = Icons.Default.ContentCopy) { copy(context, i.text) }
             } else Primary(stringResource(R.string.invite_new), Modifier.fillMaxWidth()) { create() }
         }
-        Body(stringResource(R.string.invite_text))
+        if (lost != null) {
+            Secondary(stringResource(R.string.resync_received, lost.name), Modifier.fillMaxWidth(), icon = Icons.Default.QrCodeScanner) { ui.replace(Screen.Join("")) }
+            Hint(stringResource(R.string.resync_open_note))
+        } else Body(stringResource(R.string.invite_text))
         Advanced {
             if (relay) Toggle(stringResource(R.string.invite_via_relay), null, viaRelay) { viaRelay = it; create() }
             Field(stringResource(R.string.invite_address), address) { address = it }
@@ -104,6 +156,7 @@ fun JoinScreen(ui: Ui, received: String) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(received) }
     var viaServer by rememberSaveable { mutableStateOf(false) }
+    var save by rememberSaveable { mutableStateOf(ui.chat.prefs.saveChats.on) }
     var myName by rememberSaveable { mutableStateOf(ui.state.myName) }
     var past by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -120,8 +173,10 @@ fun JoinScreen(ui: Ui, received: String) {
             try {
                 when (kind) {
                     Pasted.CHAT -> {
-                        val key = ui.chat.join(text, viaServer)
+                        val before = ui.chat.alreadyKnown(text) != null
+                        val key = ui.chat.join(text, viaServer, save)
                         ui.replace(Screen.Talk(key))
+                        if (before) return@launch // the same chat goes on: nobody has to accept anybody
                         // the other side is comparing the number right now, before accepting: show ours, as on the desktop
                         if (!ui.chat.isVerified(key.substring(1))) ui.go(Screen.Safety(key.substring(1)))
                     }
@@ -137,8 +192,8 @@ fun JoinScreen(ui: Ui, received: String) {
     }
     val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let {
-            text = it
-            if (Pasted.of(it) == Pasted.CHAT && !viaServer) go() // the camera was the choice: nothing else to ask
+            text = Pasted.find(it)
+            if (Pasted.of(text) == Pasted.CHAT && !viaServer) go() // the camera was the choice: nothing else to ask
         }
     }
     Page(stringResource(R.string.join_title), ui::back) {
@@ -148,7 +203,7 @@ fun JoinScreen(ui: Ui, received: String) {
                 .addExtra(Intents.Scan.SCAN_TYPE, Intents.Scan.NORMAL_SCAN))
         }
         Secondary(stringResource(R.string.join_paste), Modifier.fillMaxWidth(), !busy, Icons.Default.ContentPaste) {
-            text = context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+            text = Pasted.find(context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
         }
         Field(stringResource(R.string.join_text), text, lines = 3) { text = it }
         if (kind != Pasted.NOTHING) Text(when (kind) {
@@ -157,7 +212,12 @@ fun JoinScreen(ui: Ui, received: String) {
             Pasted.REQUEST -> stringResource(R.string.paste_request)
             else -> stringResource(R.string.paste_unknown)
         }, color = if (kind == Pasted.UNKNOWN) colors.amber else colors.accent, fontWeight = FontWeight.Bold)
-        if (kind == Pasted.CHAT) Routing(ui, viaServer) { viaServer = it }
+        val known = if (kind == Pasted.CHAT) remember(text) { ui.chat.alreadyKnown(text) } else null
+        if (known != null) Hint(stringResource(R.string.resync_known, known))
+        else if (kind == Pasted.CHAT) {
+            Toggle(stringResource(R.string.save_chat), stringResource(R.string.save_chat_note), save) { save = it }
+            Routing(ui, viaServer) { viaServer = it }
+        }
         if (kind == Pasted.GROUP) {
             Field(stringResource(R.string.group_my_name), myName) { myName = it }
             Toggle(stringResource(R.string.group_join_history), stringResource(R.string.group_join_history_note), past) { past = it }
@@ -190,13 +250,16 @@ fun JoinScreen(ui: Ui, received: String) {
 fun RequestDialog(ui: Ui, r: Request) {
     var name by remember(r.id) { mutableStateOf("") }
     var viaServer by remember(r.id) { mutableStateOf(false) }
-    AlertDialog({}, { TextButton({ ui.chat.answer(r, name, viaServer); ui.replaceTop(Screen.Talk("c" + r.id)) }) { Text(stringResource(R.string.accept), color = colors.accent, fontWeight = FontWeight.Bold) } },
+    var save by remember(r.id) { mutableStateOf(ui.chat.prefs.saveChats.on) }
+    AlertDialog({}, { TextButton({ ui.chat.answer(r, name, viaServer, save); ui.replaceTop(Screen.Talk("c" + r.id)) }) { Text(stringResource(R.string.accept), color = colors.accent, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton({ ui.chat.answer(r, null, false) }) { Text(stringResource(R.string.reject), color = colors.danger) } },
         containerColor = colors.panel, title = { Text(stringResource(R.string.request_title), fontSize = 18.sp) }, text = {
             Scrolling {
+                if (r.instead != null) Banner(stringResource(R.string.request_instead, r.instead), true)
                 Body(stringResource(R.string.request_text))
                 SafetyNumber(r.safety)
                 Field(stringResource(R.string.request_name), name) { name = it }
+                Toggle(stringResource(R.string.save_chat), stringResource(R.string.save_chat_note), save) { save = it }
                 Routing(ui, viaServer) { viaServer = it }
             }
         })
@@ -236,6 +299,7 @@ private fun PersonDetails(ui: Ui, p: Person, delete: () -> Unit) {
             Avatar(p.name, p.id, p.avatar, 72.dp, p.link)
             Column(Modifier.padding(start = 16.dp)) { Body(stateText(p.link, p.lastSeen)); if (p.queued > 0) Hint(stringResource(R.string.queued, p.queued)) }
         }
+        Primary(stringResource(R.string.resync), Modifier.fillMaxWidth(), icon = Icons.Default.Sync) { ui.go(Screen.Invite(null, p.id)) }
         Secondary(stringResource(if (p.verified) R.string.verified else R.string.verify), Modifier.fillMaxWidth(), icon = if (p.verified) Icons.Default.VerifiedUser else Icons.Default.Shield) { ui.go(Screen.Safety(p.id)) }
         Toggle(stringResource(R.string.save_chat), stringResource(R.string.save_chat_note), p.saved) { if (it) ui.chat.setSaved(p.id, true) else forgetting = true }
         Heading(stringResource(R.string.route_title))
@@ -246,7 +310,6 @@ private fun PersonDetails(ui: Ui, p: Person, delete: () -> Unit) {
         Advanced {
             Field(stringResource(R.string.details_addresses), addresses, lines = 2, problem = badAddress) { addresses = it }
             Field(stringResource(R.string.details_relay), relay, problem = badRelay) { relay = it }
-            Secondary(stringResource(R.string.invite_again), Modifier.fillMaxWidth()) { ui.go(Screen.Invite(null, p.id)) }
         }
         Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badAddress == null && badRelay == null) {
             // the addresses learnt meanwhile are not overwritten by the ones read when this page was opened

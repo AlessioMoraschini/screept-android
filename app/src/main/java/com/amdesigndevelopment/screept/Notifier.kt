@@ -44,7 +44,8 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.me)).build())
         all.takeLast(6).forEach { (time, line) -> style.addMessage(line, time, who) }
         val reply = NotificationCompat.Action.Builder(0, context.getString(R.string.reply), action(key, ACTION_REPLY, PendingIntent.FLAG_MUTABLE))
-            .addRemoteInput(RemoteInput.Builder(REPLY).setLabel(context.getString(R.string.type_here)).build()).build()
+            .addRemoteInput(RemoteInput.Builder(REPLY).setLabel(context.getString(R.string.type_here)).build())
+            .setAuthenticationRequired(true).build() // not from a phone found on a table
         // on the lock screen: that something arrived, not from whom nor what
         val outside = base(context.getString(R.string.notification_hidden)).build()
         manager.notify(key, MESSAGE_ID, base(title).setStyle(style).setPublicVersion(outside)

@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -21,15 +22,34 @@ import kotlin.concurrent.thread
 
 /**
  * Keeps the chat alive when the app is not on the screen. There is no server that could wake the phone up, so it must
- * stay connected by itself:
- * - while somebody is connected the processor is kept awake, or the ping every 30 s would stop and the line drop;
- * - when nobody is, the phone may sleep and an alarm calls the contacts about every 15 minutes (Android decides exactly when).
+ * stay connected by itself. The other side drops the line after 90 s of silence, and the pings of the engine stop when the processor
+ * sleeps, so while somebody is connected ([Battery]):
+ * - INSTANT keeps the processor awake;
+ * - BALANCED lets it sleep and wakes it for a moment every [TICK_MILLIS] to say "I am here" ([Chat.keepAlive]). In deep sleep Android
+ *   grants that only to the apps the user took out of the battery optimization: without it the processor is kept awake there;
+ * - SAVER does nothing: the line drops, and comes back with the next call.
+ * When nobody is connected the phone sleeps and an alarm calls the contacts about every 15 minutes (Android decides exactly when).
  * With "stay reachable" off it only covers the time to go to another app and come back.
  */
 class ChatService : Service() {
 
     private val chat get() = (application as App).chat
+    private val power get() = getSystemService(PowerManager::class.java)
+    private val alarms get() = getSystemService(AlarmManager::class.java)
+    /** Without an end, only when [arrange] says so */
     private lateinit var awake: PowerManager.WakeLock
+    /** For the time of doing something */
+    private lateinit var moment: PowerManager.WakeLock
+    private var momentUntil = 0L
+    private var count = 0
+    private var lastOnline = 0L
+    private var oldPeer = false
+    /** When the next tick rings; 0 = none is set. Whatever happens meanwhile does not put it off */
+    private var tickAt = 0L
+    private val tick = AlarmManager.OnAlarmListener { ticked() }
+    private val sleepChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = arrange()
+    }
     private val main = Handler(Looper.getMainLooper())
     private val giveUp = Runnable {
         thread { chat.close() }
@@ -40,7 +60,9 @@ class ChatService : Service() {
 
     override fun onCreate() {
         running = this
-        awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ScreepT:connected").apply { setReferenceCounted(false) }
+        awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ScreepT:connected").apply { setReferenceCounted(false) }
+        moment = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ScreepT:moment").apply { setReferenceCounted(false) }
+        ContextCompat.registerReceiver(this, sleepChanged, IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -52,7 +74,7 @@ class ChatService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        awake.acquire(30_000) // time to open and to call everybody
+        stayAwake(30_000) // time to open and to call everybody
         val alarm = intent?.action == ACTION_CALL
         thread(name = "chat opening") {
             if (!chat.openIfPossible()) stopSelf()
@@ -70,30 +92,79 @@ class ChatService : Service() {
     private fun screen(visible: Boolean) {
         main.removeCallbacks(giveUp)
         if (!visible && !chat.prefs.stayReachable.on) main.postDelayed(giveUp, GRACE_MILLIS)
+        arrange()
     }
 
-    @SuppressLint("WakelockTimeout") // released as soon as nobody is connected, see onlineChanged
-    private fun online(count: Int) {
-        if (count > 0) awake.acquire() else awake.acquire(20_000)
+    @Synchronized private fun stayAwake(millis: Long) {
+        val until = SystemClock.elapsedRealtime() + millis
+        if (until <= momentUntil) return // a shorter time would cut the one already granted
+        momentUntil = until
+        moment.acquire(millis)
+    }
+
+    private fun online(now: Int) {
+        if (now > 0 || count > 0) lastOnline = SystemClock.elapsedRealtime()
+        count = now
+        arrange()
+    }
+
+    /** Always on the main thread: who keeps the line up from now on, the processor or the alarm */
+    @SuppressLint("WakelockTimeout") // released as soon as nobody is connected
+    private fun arrange() {
+        if (running !== this) return
+        val mode = chat.prefs.battery
+        val free = power.isIgnoringBatteryOptimizations(packageName)
+        val hold = count > 0 && (mode == Battery.INSTANT || mode == Battery.BALANCED && (oldPeer || power.isDeviceIdleMode && !free))
+        if (hold) awake.acquire() else if (awake.isHeld) awake.release()
+        val recent = lastOnline != 0L && SystemClock.elapsedRealtime() - lastOnline < RETRY_MILLIS
+        if (hold || mode != Battery.BALANCED || (application as App).visible || !(count > 0 || recent)) {
+            alarms.cancel(tick)
+            alarms.cancel(tickIntent(this))
+            tickAt = 0
+            return
+        }
+        val at = if (tickAt > SystemClock.elapsedRealtime()) tickAt else SystemClock.elapsedRealtime() + TICK_MILLIS
+        tickAt = at
+        if (free) alarms.cancel(tick) else alarms.cancel(tickIntent(this)) // the permission may have just changed: one kind only
+        try {
+            // the first kind rings also in deep sleep, but only for who was taken out of the optimization; the second needs no permission
+            if (free) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this))
+            else alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
+        } catch (e: SecurityException) {
+            alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
+        }
+    }
+
+    private fun ticked() {
+        tickAt = 0
+        stayAwake(4_000)
+        thread(name = "chat keep alive") {
+            val old = !chat.keepAlive()
+            main.post { oldPeer = old; arrange() }
+        }
     }
 
     /** Again and again, until the service ends */
     private fun scheduleCall() {
         if (chat.prefs.stayReachable.on) {
-            getSystemService(AlarmManager::class.java)
-                .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + CALL_MILLIS, callIntent(this))
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + CALL_MILLIS, callIntent(this))
         }
     }
 
     override fun onDestroy() {
         running = null
         main.removeCallbacks(giveUp)
+        unregisterReceiver(sleepChanged)
+        alarms.cancel(tick)
+        alarms.cancel(tickIntent(this))
         if (awake.isHeld) awake.release()
+        if (moment.isHeld) moment.release()
     }
 
     /** After a restart of the phone, an update of the app, or the alarm */
     class Wake : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == ACTION_TICK) return running?.ticked() ?: Unit
             val chat = (context.applicationContext as App).chat
             if (!chat.prefs.stayReachable.on || !chat.vault.opensAlone) return
             if (intent.action == ACTION_CALL && running != null) running?.called() else start(context, intent.action == ACTION_CALL)
@@ -101,20 +172,28 @@ class ChatService : Service() {
     }
 
     private fun called() {
-        awake.acquire(30_000)
-        if (chat.onlineCount > 0) online(chat.onlineCount)
+        stayAwake(30_000)
+        online(chat.onlineCount)
         chat.callEverybody()
         scheduleCall()
     }
 
     companion object {
         private const val ACTION_CALL = "screept.CALL"
+        private const val ACTION_TICK = "screept.TICK"
+        /** Under the 90 s after which the other side gives up, with room for a late alarm */
+        private const val TICK_MILLIS = 55_000L
+        /** How long who has just gone is called at every tick, before leaving it to the slower alarm */
+        private const val RETRY_MILLIS = 5 * 60_000L
         private const val CALL_MILLIS = 15 * 60_000L
         private const val GRACE_MILLIS = 5 * 60_000L
         @Volatile private var running: ChatService? = null
 
         private fun callIntent(context: Context) =
             PendingIntent.getBroadcast(context, 0, Intent(context, Wake::class.java).setAction(ACTION_CALL), PendingIntent.FLAG_IMMUTABLE)
+
+        private fun tickIntent(context: Context) =
+            PendingIntent.getBroadcast(context, 1, Intent(context, Wake::class.java).setAction(ACTION_TICK), PendingIntent.FLAG_IMMUTABLE)
 
         fun start(context: Context, call: Boolean = false) {
             try {
@@ -128,6 +207,12 @@ class ChatService : Service() {
             context.getSystemService(AlarmManager::class.java).cancel(callIntent(context))
             context.stopService(Intent(context, ChatService::class.java))
         }
+
+        /** Something is arriving or leaving: the processor must not fall asleep half way */
+        fun busy(millis: Long = 10_000) { running?.stayAwake(millis) }
+
+        /** The choice about the battery changed */
+        fun rearrange() { running?.let { s -> s.main.post(s::arrange) } }
 
         fun screenChanged(visible: Boolean) { running?.screen(visible) }
 

@@ -58,7 +58,8 @@ data class ChatEntry(
 
 data class Offer(val key: String, val groupId: String, val groupName: String, val who: String, val via: String?, val wantsPast: Boolean, val code: String)
 
-data class Request(val id: String, val safety: String, val until: Long)
+/** [instead]: the contact the invite was made for, who has another key than who used it */
+data class Request(val id: String, val safety: String, val until: Long, val instead: String? = null)
 
 /** Everything the screens show, made anew at every change: the screens never touch the engine */
 data class Snapshot(

@@ -62,6 +62,11 @@ fun TalkScreen(ui: Ui, key: String) {
     if (person == null && group == null) return
     var deleting by remember { mutableStateOf(false) }
     var how by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf(false) }
+    var search by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -73,20 +78,54 @@ fun TalkScreen(ui: Ui, key: String) {
                     Text(subtitle(person, group), color = if (person != null && (person.typing || person.link == Link.ONLINE)) colors.accent else colors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (person != null) IconButton({ ui.go(Screen.Invite(null, id)) }) {
+                Icon(Icons.Default.Sync, stringResource(R.string.resync), tint = if (person.away) colors.accent else colors.text)
+            } else if (!group!!.joining && !group.left && group.members.size > 1) IconButton({
+                ui.chat.callGroup(id)
+                Toast.makeText(context, R.string.resync_group, Toast.LENGTH_SHORT).show()
+            }) { Icon(Icons.Default.Sync, stringResource(R.string.resync), tint = if (group.away != null) colors.accent else colors.text) }
             if (person != null) IconButton({ ui.go(Screen.Safety(id)) }) {
                 Icon(if (person.verified) Icons.Default.VerifiedUser else Icons.Default.Shield, stringResource(if (person.verified) R.string.verified else R.string.verify), tint = if (person.verified) colors.green else colors.muted)
             } else if (!group!!.joining && !group.left) IconButton({ ui.go(Screen.Invite(id, null)) }) {
                 Icon(Icons.Default.PersonAdd, stringResource(R.string.group_invite), tint = colors.text)
             }
+            Box {
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more), tint = colors.text) }
+                DropdownMenu(menu, { menu = false }, containerColor = colors.field) {
+                    @Composable fun item(text: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color = colors.text, run: () -> Unit) =
+                        DropdownMenuItem({ Text(stringResource(text), color = color) }, { menu = false; run() }, leadingIcon = { Icon(icon, null, tint = if (color == colors.text) colors.muted else color) })
+                    item(R.string.search, Icons.Default.Search) { search = "" }
+                    item(R.string.details, Icons.Default.Info) { ui.go(Screen.Details(key)) }
+                    if (person != null) {
+                        item(R.string.save_chat, if (person.saved) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank) {
+                            if (person.saved) forgetting = true else ui.chat.setSaved(id, true)
+                        }
+                        item(R.string.clear_chat, Icons.Default.CleaningServices) { clearing = true }
+                    }
+                    item(if (group != null && !group.left && !group.joining) R.string.group_leave_delete else R.string.delete_chat, Icons.Default.Delete, colors.danger) { deleting = true }
+                }
+            }
         }
-        Column(Modifier.weight(1f).background(colors.chatBg)) {
+        search?.let { s ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(stringResource(R.string.search), s, Modifier.weight(1f)) { search = it }
+                IconButton({ search = null }) { Icon(Icons.Default.Close, stringResource(R.string.close), tint = colors.text) }
+            }
+        }
+        val all = if (person != null) ui.state.chats[id].orEmpty() else group!!.lines
+        val words = search?.trim().orEmpty()
+        val lines = if (words.isEmpty()) all else remember(all, words) { all.filter { it.text.contains(words, true) || it.file?.name?.contains(words, true) == true } }
+        Box(Modifier.weight(1f)) { ChatBackdrop(Modifier.matchParentSize()); Column(Modifier.fillMaxSize()) {
             GlobalBanners(ui)
             if (person != null) PersonBanner(ui, person) else GroupBanners(ui, group!!) { deleting = true }
-            Lines(ui, key, if (person != null) ui.state.chats[id].orEmpty() else group!!.lines, person) { how = true }
-        }
+            if (person != null && !person.saved) Pill(stringResource(R.string.not_saved), Icons.Default.VisibilityOff)
+            Lines(ui, key, lines, person) { how = true }
+        } }
         Composer(ui, key, person, group == null || group.canWrite)
     }
     if (deleting) AskDelete(ui, key) { deleting = false; if (it) ui.back() }
+    if (clearing) Ask(stringResource(R.string.clear_chat), stringResource(R.string.clear_chat_text, person?.name.orEmpty()), stringResource(R.string.delete), true, { clearing = false }) { ui.chat.clearChat(id); clearing = false }
+    if (forgetting) Ask(null, stringResource(R.string.save_chat_off), stringResource(R.string.save_chat_stop), true, { forgetting = false }) { ui.chat.setSaved(id, false); forgetting = false }
     if (how) AlertDialog({ how = false }, { TextButton({ how = false }) { Text(stringResource(R.string.close)) } }, containerColor = colors.panel,
         title = { Text(stringResource(R.string.notice_title), fontSize = 18.sp) }, text = { Scrolling { Body(stringResource(R.string.notice_text)) } })
 }
@@ -102,12 +141,12 @@ private fun subtitle(p: Person?, g: Group?): String {
 private fun PersonBanner(ui: Ui, p: Person) {
     if (!p.away) return
     val call = stringResource(R.string.try_now) to { ui.chat.call(p.id) }
-    val again = stringResource(R.string.invite_again) to { ui.go(Screen.Invite(null, p.id)) }
+    val again = stringResource(R.string.resync) to { ui.go(Screen.Invite(null, p.id)) }
     when {
         ui.chat.transport == Transport.NONE -> Banner(stringResource(R.string.no_network))
-        p.meets -> Banner(stringResource(R.string.away_meets, p.name), false, call)
+        p.meets -> Banner(stringResource(R.string.away_meets, p.name), false, again, call)
         ui.chat.transport == Transport.MOBILE -> Banner(stringResource(R.string.away_mobile, p.name, stringResource(R.string.route_switch)), false,
-            stringResource(R.string.details) to { ui.go(Screen.Details("c" + p.id)) }, call)
+            stringResource(R.string.details) to { ui.go(Screen.Details("c" + p.id)) }, again)
         else -> Banner(stringResource(R.string.away_text, p.name), false, again, call)
     }
 }
@@ -131,10 +170,13 @@ private fun GroupBanners(ui: Ui, g: Group, delete: () -> Unit) {
 private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, person: Person?, how: () -> Unit) {
     val context = LocalContext.current
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val far by remember { derivedStateOf { list.firstVisibleItemIndex > 4 } }
     val newest = lines.lastOrNull()
     // a new line is followed when it is mine or when the end was on the screen; who reads further up is not moved
     LaunchedEffect(newest?.key) { if (newest != null && (newest.mine || list.firstVisibleItemIndex <= 1)) list.animateScrollToItem(0) }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(horizontal = 10.dp, vertical = 8.dp), reverseLayout = true) {
+    Box(Modifier.weight(1f)) {
+    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 10.dp, vertical = 8.dp), reverseLayout = true) {
         itemsIndexed(lines.asReversed(), { _, m -> m.key }) { i, m ->
             val before = lines.getOrNull(lines.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
@@ -143,6 +185,10 @@ private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, person: Per
             }
         }
         item("how") { Pill(stringResource(R.string.notice_encrypted), Icons.Default.Lock, how) }
+    }
+    if (far) SmallFloatingActionButton({ scope.launch { list.scrollToItem(0) } }, Modifier.align(Alignment.BottomEnd).padding(12.dp), androidx.compose.foundation.shape.CircleShape, colors.field, colors.text) {
+        Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.to_last))
+    }
     }
 }
 
@@ -162,6 +208,8 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    val look = colors.look
+    val square = look.shape == BubbleShape.SQUARE
     val bar = if (m.mine) colors.accent else colors.muted.copy(alpha = 0.6f)
     val file = m.file
     val ready = file?.blob != null && file.done == null && file.error == null
@@ -179,13 +227,13 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
             if (!Files.open(context, ui.chat, file)) Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show()
         }
     }
-    Box(Modifier.fillMaxWidth().padding(top = if (first) 8.dp else 3.dp), if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.widthIn(min = 72.dp, max = 310.dp).clip(corner).background(if (m.mine) colors.bubbleOut else colors.bubbleIn)
+    Box(Modifier.fillMaxWidth().padding(top = if (look.compact) (if (first) 4.dp else 1.dp) else if (first) 8.dp else 3.dp), if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(Modifier.widthIn(min = 72.dp, max = 310.dp).clip(bubbleShape(look, m.mine, first)).background(if (m.mine) colors.bubbleOut else colors.bubbleIn)
             .drawBehind { // the thin bar of the desktop bubbles, on the side of who writes
                 val w = 2.5.dp.toPx()
-                drawRect(bar, Offset(if (m.mine) size.width - w else 0f, 0f), Size(w, size.height))
+                if (square) drawRect(bar, Offset(if (m.mine) size.width - w else 0f, 0f), Size(w, size.height))
             }
-            .combinedClickable(onLongClick = { menu = true }) { open() }.padding(horizontal = 12.dp, vertical = 7.dp)) {
+            .combinedClickable(onLongClick = { menu = true }) { open() }.padding(horizontal = 12.dp, vertical = if (look.compact) 4.dp else 7.dp)) {
             if (!m.mine && m.author != null && first) Text(m.author, color = Palette.avatar(m.author), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             if (file != null) FileBox(ui, file) else Text(remember(m.text) { markup(m.text) }, color = colors.text, fontSize = 15.sp, lineHeight = 20.sp)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
@@ -295,9 +343,12 @@ private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean) {
 /** Never sent at the first touch: to whom, how many and, on mobile data, that it costs */
 @Composable
 fun AskSend(ui: Ui, person: Person, files: List<Uri>, done: () -> Unit) {
+    var clean by rememberSaveable { mutableStateOf(ui.chat.prefs.cleanPhotos.on) }
     val mobile = if (ui.chat.transport == Transport.MOBILE) "\n\n" + stringResource(R.string.send_files_mobile) else ""
-    Ask(stringResource(R.string.send_files_to, person.name), files.joinToString("\n") { "• " + ui.chat.nameOf(it) } + mobile, stringResource(R.string.send), false, done) {
-        ui.chat.sendFiles(person.id, files)
+    Ask(stringResource(R.string.send_files_to, person.name), files.joinToString("\n") { "• " + ui.chat.nameOf(it) } + mobile, stringResource(R.string.send), false, done, {
+        Toggle(stringResource(R.string.clean_photos), stringResource(R.string.clean_photos_note), clean) { clean = it }
+    }) {
+        ui.chat.sendFiles(person.id, files, clean)
         done()
     }
 }

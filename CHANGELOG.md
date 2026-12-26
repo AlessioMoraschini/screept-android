@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26
+
+> Resync, your own look, less battery, more privacy. Install it over 0.1.0: key, chats and settings stay.
+
+### New
+- **Resync** at the top of every chat: when somebody moved to another network it calls them, then makes an invite. As soon as it is used the same chat goes on, with what was waiting. If somebody else uses it, you are warned.
+- **Appearance**: light, dark, black or system theme, colours, bubbles, text size, backgrounds (gradient, dots, guitar strings, paws, your own picture).
+- Menu in the chat: search, "Save chat on this device", delete the messages, delete the chat. The choice to save is also asked when a contact is added.
+- Photos leave without place, date, camera and original name. Messages can be deleted after 1, 7 or 30 days. "Strictest settings", "Only through the proxy" (Tor), "Wipe everything".
+
+### Improved
+- Battery: the processor sleeps while you are connected and wakes up for a moment every minute. Three modes to choose from.
+- Screenshots are blocked and the text is not shown in notifications, unless you turn them on in the settings.
+
+### Fixed
+- A chat that is not saved no longer leaves its files on the phone. The other findings of the review are in SECURITY.md.
+
+*Italiano*
+
+> Risincronizza, aspetto personalizzabile, meno batteria, più riservatezza. Si installa sopra la 0.1.0: chiave, chat e impostazioni restano.
+
+### Novità
+- **Risincronizza** in cima a ogni chat: se qualcuno ha cambiato rete lo richiama, poi crea un invito. Appena viene usato continua la stessa chat, con quello che era in attesa. Se lo usa un estraneo vieni avvisato.
+- **Aspetto**: tema chiaro, scuro, nero o di sistema, colori, bolle, dimensione del testo, sfondi (sfumatura, punti, corde di chitarra, zampette, una tua immagine).
+- Menu nella chat: cerca, "Salva chat su questo dispositivo", elimina i messaggi, elimina la chat. La scelta di salvare c'è anche quando si aggiunge un contatto.
+- Le foto partono senza luogo, data, fotocamera e nome originale. I messaggi si possono eliminare dopo 1, 7 o 30 giorni. "Protezione massima", "Solo tramite il proxy" (Tor), "Cancella tutto".
+
+### Migliorato
+- Batteria: il processore dorme mentre sei connesso e si sveglia un attimo ogni minuto. Tre modalità a scelta.
+- Screenshot bloccati e testo nascosto nelle notifiche, salvo riattivarli nelle impostazioni.
+
+### Corretto
+- Una chat non salvata non lascia più i suoi file sul telefono. Il resto della revisione è in SECURITY.md.
+
 ## 0.1.0 - 2026-12-26
 
 First version. The secure chat of ScreepT 0.9.124 on Android: chats, files, groups, QR invites, notifications with reply, SCPT Link Server.

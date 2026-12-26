@@ -13,12 +13,16 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.SecureRandom
 import java.util.UUID
 
 /**
  * The saved conversations: the log is the engine's [LinkHistory]. Attachments are different from the desktop, where they are
  * all read in memory with the log: here each one is its own file, sealed in pieces with the same key and opened only when
  * it is looked at. The log keeps its name and, in place of the text, "blob|size".
+ *
+ * The attachments of a chat that is not saved are too big for the memory: they stay in a folder of their own, sealed with a key that
+ * exists only in the memory of this run. When the app ends nobody can open them any more, and the next start deletes them.
  */
 class Archive(private val dir: File, identity: Identity) {
 
@@ -26,6 +30,8 @@ class Archive(private val dir: File, identity: Identity) {
     private val rewriteDir = File(dir, "rewrite")
     private val key = SecureLink.historyKey(identity)
     private val blobs = File(dir, "blobs").apply { mkdirs() }
+    private val passing = File(dir, "passing").apply { deleteRecursively(); mkdirs() }
+    private val passingKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
     private val identityForRewrite = identity
 
     fun load(contactId: String): List<Msg> = history.load(contactId).map { e ->
@@ -54,21 +60,35 @@ class Archive(private val dir: File, identity: Identity) {
     fun delete(contactId: String) = history.delete(contactId)
 
     private fun entry(m: Msg) =
-        LinkHistory.Entry(m.mine, m.time, if (m.file == null) m.text else "${m.file.blob.orEmpty()}|${m.file.size}", m.file?.name, null)
+        LinkHistory.Entry(m.mine, m.time, if (m.file == null) m.text else "${m.file.blob?.takeUnless(::passes).orEmpty()}|${m.file.size}", m.file?.name, null)
 
     // ------------------------------------------------------------------------------------------ attachments
 
-    private fun blobFile(id: String) = File(blobs, UUID.fromString(id).toString())
+    private fun passes(id: String) = id.startsWith(PASSING)
+    private fun blobFile(id: String) = File(if (passes(id)) passing else blobs, UUID.fromString(id.removePrefix(PASSING)).toString())
+    private fun keyOf(id: String) = if (passes(id)) passingKey else key
 
-    fun put(data: ByteArray): String {
-        val id = UUID.randomUUID().toString()
-        val tmp = File(blobs, "$id.tmp")
-        tmp.outputStream().buffered().use { seal(key, data, it) }
-        if (!tmp.renameTo(blobFile(id))) throw IOException("Cannot create $id")
+    fun put(data: ByteArray, saved: Boolean): String {
+        val id = (if (saved) "" else PASSING) + UUID.randomUUID()
+        val to = blobFile(id)
+        val tmp = File(to.path + ".tmp")
+        tmp.outputStream().buffered().use { seal(keyOf(id), data, it) }
+        if (!tmp.renameTo(to)) throw IOException("Cannot create $id")
         return id
     }
 
-    fun copyTo(blob: String, out: OutputStream) = blobFile(blob).inputStream().buffered().use { open(key, it, out) }
+    /** The same attachment on the other side of "save this chat"; null when it cannot be read any more */
+    fun move(blob: String, saved: Boolean): String? {
+        if (passes(blob) != saved) return blob
+        return try {
+            val data = java.io.ByteArrayOutputStream().also { copyTo(blob, it) }.toByteArray()
+            put(data, saved).also { drop(blob) }
+        } catch (e: Exception) {
+            if (saved) blob else null.also { drop(blob) } // what must not be saved goes away in any case
+        }
+    }
+
+    fun copyTo(blob: String, out: OutputStream) = blobFile(blob).inputStream().buffered().use { open(keyOf(blob), it, out) }
 
     fun drop(blob: String) {
         blobFile(blob).delete()
@@ -81,6 +101,7 @@ class Archive(private val dir: File, identity: Identity) {
 
     companion object {
         private const val PIECE = 512 * 1024
+        private const val PASSING = "~"
 
         /** Each piece carries its number and whether it is the last: pieces cannot be cut, swapped or repeated unseen */
         fun seal(key: ByteArray, data: ByteArray, out: OutputStream) {

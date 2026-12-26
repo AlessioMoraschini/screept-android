@@ -1,0 +1,51 @@
+# Security of ScreepT for Android
+
+An internal review of version 0.2.0 (2026-12-26), made on the code and on emulators by the same side that writes it. **It is not an independent audit.**
+The protocol is built from standard parts (Noise, X25519, ML-KEM-768, ChaCha20-Poly1305, Argon2id) but the composition and the implementation are our own and
+nobody outside has checked them. **If your life, your freedom or somebody else's depend on it, do not rely on this app**: use tools with public independent audits.
+
+## What it protects
+
+| Against | How |
+|---|---|
+| Who records the traffic | End-to-end encryption with a hybrid post-quantum exchange, new keys for every session, padded frames |
+| Somebody in the middle | The invite carries the fingerprint of the key; the safety number is compared by voice |
+| A server that is attacked or ordered to talk | There is none by default: no account, no phone number, no push service |
+| Who finds the phone locked | Files sealed with a key protected by the password; no text in notifications by default; replying needs the phone unlocked |
+| Who looks at the screen or at the recent apps | Screenshots blocked by default; no picture of the last screen left on the disk (Android 13+) |
+| Metadata in photos | Place, date, camera, thumbnails and original name removed before sending, by default |
+
+## What it does not protect
+
+- **Your address.** Who you write to, and who watches either network, sees the two IP addresses and when you are connected. Only a proxy such as Tor together with
+  a relay ("Only through the proxy") hides them, and an invite that does not go through a relay contains the addresses of the phone.
+- **A compromised phone.** Spyware, a malicious keyboard or an unlocked phone in other hands read everything. Android only *asks* keyboards not to learn.
+- **"Open by itself"** (on by default) keeps the password sealed by the Android Keystore: who can break the running system can open the chat. "Strictest settings" turns it off.
+- **The memory chips.** Deleted files are unlinked, not overwritten: flash memory does not allow to promise more. With the password, remains could be decrypted.
+  "Wipe everything" also destroys the Keystore key.
+- **The password.** Who copies the storage can try passwords without limits, slowed only by Argon2id. New keys need 12 characters; keys made with 0.1.0 may have 8.
+- **The other side.** Contacts keep their copy. "Keep the messages" and "Delete" act on this phone only; "Delete for everybody" asks, and works only while they are online.
+- **Videos and documents** leave with their metadata.
+- A chat that is not saved keeps nothing on the disk that can be read after the app ends, except the texts **still waiting to leave**: they are in the sealed state of the engine.
+- With an `http://` link server the access code travels in clear.
+
+## Found and fixed in 0.2.0
+
+1. Attachments of a chat "not saved" were written on the disk with the lasting key, until the next start. Now a key that lives only in memory.
+2. Turning "save" off deleted the log but not the attachments.
+3. Copies in clear made to open or share a file stayed until the process ended, even for days. Now about half an hour at most, and at every lock.
+4. Photos left with GPS, date, camera and name.
+5. Text of the messages in notifications was on by default, and Android can keep their history.
+6. Late news of a deleted chat could write it again on the disk.
+7. "Reply" worked from the lock screen of a locked phone.
+8. Names of contacts could end in the system log.
+9. A malformed intent from another app could crash the app.
+10. After meeting through a relay with a contact already known, the inviter did not remember the relay.
+
+## Known limits of the engine (shared with the desktop, not changed here)
+
+- The safety number covers the X25519 key, not the ML-KEM one.
+- The saved state is authenticated, but going back to an older copy of it is not detected.
+- 16 parallel handshakes at most: who can reach the port can keep them busy for some seconds.
+
+To report a problem open an issue without the details, and ask for a private way to send them.

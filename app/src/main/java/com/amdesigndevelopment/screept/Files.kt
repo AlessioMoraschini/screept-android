@@ -20,6 +20,8 @@ import java.util.UUID
 /** Attachments on their way out of the sealed archive: pictures on the screen, copies for other apps */
 object Files {
     const val SHARED = "shared"
+    /** How long the app chosen by the user has to read a copy in clear */
+    private const val LEND_MILLIS = 10 * 60_000L
     /** A picture bigger than this is not decoded: a small file can hold an enormous one */
     private const val MAX_PIXELS = 200_000_000L
 
@@ -38,6 +40,56 @@ object Files {
             decode(out.toByteArray(), side)?.also { pictures.put("$blob/$side", it) }
         } catch (e: Exception) { null }
     }
+
+    /** Nothing seen stays in the memory, nothing lent stays on the disk */
+    fun forget(context: Context) {
+        pictures.evictAll()
+        File(context.cacheDir, SHARED).deleteRecursively()
+    }
+
+    /** The copies nobody should still be reading: the app can stay alive for days */
+    fun sweepLent(context: Context) {
+        File(context.cacheDir, SHARED).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > LEND_MILLIS }?.forEach { it.deleteRecursively() }
+    }
+
+    private val CLEANED = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "tif", "tiff", "dng", "avif")
+
+    /**
+     * A picture ready to leave: no metadata, and a name that does not tell when it was taken. A format that cannot be cleaned as it is
+     * becomes a JPEG. @return null when it could not be done: then it must not be sent
+     */
+    fun anonymous(name: String, data: ByteArray): Pair<String, ByteArray>? {
+        val type = name.substringAfterLast('.', "").lowercase()
+        val fresh = "photo-" + UUID.randomUUID().toString().take(6)
+        Metadata.clean(data)?.let { clean ->
+            val kind = when (clean[0].toInt()) { -1 -> "jpg"; 'R'.code -> "webp"; else -> "png" }
+            return "$fresh.$kind" to clean
+        }
+        if (type !in CLEANED && !isPicture(data)) return name to data
+        if (type == "gif") return name to data // made by an app, not by a camera; it would stop moving
+        val picture = decode(data, 4096) ?: return null
+        return "$fresh.jpg" to ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+    }
+
+    private fun isPicture(data: ByteArray) = BitmapFactory.Options().run {
+        inJustDecodeBounds = true
+        BitmapFactory.decodeByteArray(data, 0, data.size, this)
+        outWidth > 0
+    }
+
+    // ------------------------------------------------------------------------------------------- behind the chats
+
+    private fun wallpaperFile(context: Context) = File(context.noBackupFilesDir, "wallpaper.jpg")
+
+    /** Made again smaller: it is only looked at, and what the camera wrote in it goes away */
+    fun setWallpaper(context: Context, uri: Uri): Boolean = try {
+        val picture = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { decode(it, 1600) }
+        picture != null && wallpaperFile(context).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    } catch (e: Exception) { false }
+
+    fun wallpaper(context: Context): Bitmap? = try { BitmapFactory.decodeFile(wallpaperFile(context).path) } catch (e: OutOfMemoryError) { null }
+
+    fun dropWallpaper(context: Context) { wallpaperFile(context).delete() }
 
     fun decode(data: ByteArray, side: Int): Bitmap? = try {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }

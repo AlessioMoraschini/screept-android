@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import com.amdesigndevelopment.screept.R
 @Composable
 fun ListScreen(ui: Ui) {
     val s = ui.state
+    var search by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
         Bar("ScreepT", null) {
             IconButton({ ui.go(Screen.Profile) }) { Avatar(s.myName, "me", s.myAvatar, 30.dp) }
@@ -46,8 +48,12 @@ fun ListScreen(ui: Ui) {
                 Text(stringResource(R.string.start_title), color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(html(stringResource(R.string.welcome_steps)), color = colors.text, fontSize = 15.sp, lineHeight = 22.sp)
             }
-        } else LazyColumn(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-            items(s.rows, { it.key }) { ChatRow(ui, it) }
+        } else {
+            // few chats are seen at a glance
+            if (s.rows.size > 6 || search.isNotEmpty()) Field(stringResource(R.string.search), search, Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)) { search = it }
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                items(s.rows.filter { search.isBlank() || it.title.contains(search.trim(), true) }, { it.key }) { ChatRow(ui, it) }
+            }
         }
         TextButton({ ui.go(Screen.NewGroup) }, Modifier.padding(horizontal = 6.dp)) {
             Icon(Icons.Default.GroupAdd, null, Modifier.size(20.dp), tint = colors.accent)

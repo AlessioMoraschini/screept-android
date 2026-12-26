@@ -4,6 +4,21 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 
+enum class Mode { SYSTEM, LIGHT, DARK, BLACK }
+enum class Backdrop { PLAIN, GRADIENT, DOTS, STRINGS, PAWS, PICTURE }
+enum class BubbleShape { SQUARE, ROUND, TAIL }
+
+/** How the app looks. A colour equal to 0 means "the one of the theme" */
+data class Look(
+    val mode: Mode = Mode.DARK, val accent: Int = 0, val bubble: Int = 0, val tint: Int = 0, val backdrop: Backdrop = Backdrop.PLAIN,
+    val shape: BubbleShape = BubbleShape.SQUARE, val textPercent: Int = 100, val dimPercent: Int = 45, val compact: Boolean = false,
+    /** Changes when the picture behind the chats does */
+    val picture: Long = 0,
+)
+
+/** INSTANT: the processor never sleeps while somebody is online. BALANCED: it sleeps and wakes up to keep the line. SAVER: the line may drop */
+enum class Battery { INSTANT, BALANCED, SAVER }
+
 /** What belongs to this phone and not to the chat (which keeps its own settings in its sealed file) */
 class Prefs(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -18,14 +33,63 @@ class Prefs(context: Context) {
             }
     }
 
+    inner class Number(private val name: String, default: Int) {
+        val flow = MutableStateFlow(prefs.getInt(name, default))
+        var value: Int
+            get() = flow.value
+            set(value) {
+                prefs.edit { putInt(name, value) }
+                flow.value = value
+            }
+    }
+
+    private inline fun <reified E : Enum<E>> read(name: String, default: E): E =
+        enumValues<E>().firstOrNull { it.name == prefs.getString(name, null) } ?: default
+
     /** Keep listening while the app is not on the screen */
     val stayReachable = Flag("stay_reachable", true)
     val notify = Flag("notify", true)
-    /** The text of the message in the notification (never on the lock screen) */
-    val preview = Flag("preview", true)
-    val hideContent = Flag("hide_content", false)
+    /** The text of the message in the notification (never on the lock screen). Off: Android may keep a history of the notifications */
+    val preview = Flag("preview", false)
+    val hideContent = Flag("hide_content", true)
     val lock = Flag("lock", false)
-    val light = Flag("light", false)
+    /** Seconds away from the app before the owner is asked again */
+    val lockAfter = Number("lock_after", 60)
     /** The last choice about keeping the password: proposed again when it is asked */
     val keepOpen = Flag("keep_open", true)
+    /** What a new chat starts with; each one can be changed */
+    val saveChats = Flag("save_chats", true)
+    /** Messages older than this are deleted from this phone; 0 = never */
+    val keepDays = Number("keep_days", 0)
+    /** Place, date and camera are taken out of the pictures before they leave */
+    val cleanPhotos = Flag("clean_photos", true)
+    /** Nothing goes out, and nobody comes in, except through the proxy */
+    val onlyProxy = Flag("only_proxy", false)
+
+    private val batteryFlow = MutableStateFlow(read("battery", Battery.BALANCED))
+    val batteryMode get() = batteryFlow
+    var battery: Battery
+        get() = batteryFlow.value
+        set(value) {
+            prefs.edit { putString("battery", value.name) }
+            batteryFlow.value = value
+        }
+
+    val lookFlow = MutableStateFlow(Look().let { d ->
+        Look(
+            read("mode", if (prefs.getBoolean("light", false)) Mode.LIGHT else d.mode), // "light" is the switch of 0.1.0
+            prefs.getInt("accent", 0), prefs.getInt("bubble", 0), prefs.getInt("tint", 0), read("backdrop", d.backdrop), read("shape", d.shape),
+            prefs.getInt("text_percent", 100), prefs.getInt("dim_percent", d.dimPercent), prefs.getBoolean("compact", false), prefs.getLong("picture", 0),
+        )
+    })
+    var look: Look
+        get() = lookFlow.value
+        set(l) {
+            prefs.edit {
+                putString("mode", l.mode.name); putInt("accent", l.accent); putInt("bubble", l.bubble); putInt("tint", l.tint)
+                putString("backdrop", l.backdrop.name); putString("shape", l.shape.name); putInt("text_percent", l.textPercent)
+                putInt("dim_percent", l.dimPercent); putBoolean("compact", l.compact); putLong("picture", l.picture)
+            }
+            lookFlow.value = l
+        }
 }

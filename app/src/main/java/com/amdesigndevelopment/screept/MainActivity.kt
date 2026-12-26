@@ -3,6 +3,7 @@ package com.amdesigndevelopment.screept
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +20,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,7 +29,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.lifecycleScope
@@ -48,6 +53,7 @@ sealed interface Screen : Parcelable {
     @Parcelize data object NewGroup : Screen
     @Parcelize data object Profile : Screen
     @Parcelize data object Settings : Screen
+    @Parcelize data object Appearance : Screen
 }
 
 /** What the screens can use: the last snapshot, the chat, and where to go */
@@ -99,8 +105,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            app.chat.prefs.light.flow.collect {
-                val bars = if (it) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0)
+            app.chat.prefs.lookFlow.collect { look ->
+                val dark = when (look.mode) {
+                    Mode.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+                    Mode.LIGHT -> false
+                    else -> true
+                }
+                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
             }
         }
@@ -109,10 +120,13 @@ class MainActivity : ComponentActivity() {
                 if (it == Chat.Phase.OPEN && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        // Android keeps a picture of the last screen on the disk, for the recent apps: not of this one
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        window.decorView.filterTouchesWhenObscured = true // another app drawing over this one cannot steal a "yes"
         if (state == null) receive(intent)
         setContent {
-            val light by app.chat.prefs.light.flow.collectAsState()
-            ScreepTTheme(light) { Root() }
+            val look by app.chat.prefs.lookFlow.collectAsState()
+            ScreepTTheme(look) { Quiet { Root() } }
         }
     }
 
@@ -125,6 +139,7 @@ class MainActivity : ComponentActivity() {
             if (phase != Chat.Phase.OPEN) {
                 // for a moment, while the kept password opens it
                 if (phase == Chat.Phase.CLOSED && !app.chat.vault.opensAlone) DoorScreen(ui)
+                else LinearProgressIndicator(Modifier.align(Alignment.Center).width(120.dp), color = colors.accent, trackColor = colors.line)
                 return@Box
             }
             BackHandler(ui.stack.size > 1) { ui.back() }
@@ -143,6 +158,7 @@ class MainActivity : ComponentActivity() {
                     Screen.NewGroup -> NewGroupScreen(ui)
                     Screen.Profile -> ProfileScreen(ui)
                     Screen.Settings -> SettingsScreen(ui)
+                    Screen.Appearance -> AppearanceScreen(ui)
                 }
             }
             requests.firstOrNull()?.let { RequestDialog(ui, it) }
@@ -157,14 +173,14 @@ class MainActivity : ComponentActivity() {
 
     /** From a notification, an invite touched in another app, or "share" */
     private fun receive(intent: Intent) {
-        intent.getStringExtra(Notifier.KEY)?.let { return ui.replaceTop(Screen.Talk(it)) }
+        intent.getStringExtra(Notifier.KEY)?.takeIf { it.matches(Regex("[cg][0-9a-f]{8,}")) }?.let { return ui.replaceTop(Screen.Talk(it)) }
         when (intent.action) {
             Intent.ACTION_VIEW -> intent.dataString?.let { ui.replaceTop(Screen.Join(it)) }
             Intent.ACTION_SEND -> {
                 val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                 val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
                 if (file != null) ui.replaceTop(Screen.SendTo(null, safe(listOf(file))))
-                else if (text != null) ui.replaceTop(if (Pasted.of(text) == Pasted.UNKNOWN) Screen.SendTo(text, emptyList()) else Screen.Join(text.trim()))
+                else if (text != null) ui.replaceTop(if (Pasted.of(Pasted.find(text)) == Pasted.UNKNOWN) Screen.SendTo(text, emptyList()) else Screen.Join(Pasted.find(text)))
             }
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let {
                 ui.replaceTop(Screen.SendTo(null, safe(it)))
@@ -177,9 +193,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        shownOne = this
         app.visible = true
         if (app.chat.prefs.lock.on && !freshlyUnlocked()) {
             locked = true
+            Files.forget(this)
             @Suppress("DEPRECATION") // the simplest way that works from Android 8 on, with fingerprint, face or PIN
             val ask = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("ScreepT", null)
             if (ask == null) unlocked() else if (!asking) {
@@ -203,8 +221,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        app.visible = false
         if (!locked) lastSeen = SystemClock.elapsedRealtime()
+        if (shownOne !== this) return // left with "back" and opened again: the new page starts before the old one stops
+        shownOne = null
+        app.visible = false
         app.chat.screen(false)
         ChatService.screenChanged(false)
     }
@@ -215,10 +235,13 @@ class MainActivity : ComponentActivity() {
         app.chat.screen(true)
     }
 
-    private fun freshlyUnlocked() = lastSeen != 0L && SystemClock.elapsedRealtime() - lastSeen < 60_000
+    private fun freshlyUnlocked() = lastSeen != 0L && SystemClock.elapsedRealtime() - lastSeen < app.chat.prefs.lockAfter.value * 1000L
 
     private companion object {
         /** When the owner was last seen using the app: for a minute it is not asked again */
         @Volatile var lastSeen = 0L
+        /** Compared and never used: which of two pages is the one on the screen. Null when none is */
+        @Suppress("StaticFieldLeak")
+        var shownOne: MainActivity? = null
     }
 }
