@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 - not released yet
+## 0.5.0 - 2026-12-28
 
 > The engine of ScreepT 0.9.128, and a clear notice: this is a beta, not verified by third parties.
 
