@@ -1,5 +1,8 @@
 # Security of ScreepT for Android
 
+**This is a beta, and its cryptography has not been verified by independent third parties.** All the code is open:
+[the app](https://github.com/AlessioMoraschini/screept-android) and [the engine](https://github.com/AlessioMoraschini/ScreepT_Repository/tree/master/ScreepT_Crypter). No warranty: see the [license](LICENSE).
+
 An internal review of version 0.2.0 (2026-12-26), made on the code and on emulators by the same side that writes it. **It is not an independent audit.**
 The protocol is built from standard parts (Noise, X25519, ML-KEM-768, ChaCha20-Poly1305, Argon2id) but the composition and the implementation are our own and
 nobody outside has checked them. **If your life, your freedom or somebody else's depend on it, do not rely on this app**: use tools with public independent audits.

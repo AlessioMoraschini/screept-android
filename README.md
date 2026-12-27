@@ -3,7 +3,10 @@
 The secure chat of [ScreepT](https://github.com/AlessioMoraschini/ScreepT_Repository), on the phone: phone to PC and phone to phone, end-to-end encrypted,
 with a hybrid post-quantum key exchange, no account and no phone number.
 
-**Experimental: the protocol and the code have not been audited.** Do not trust your safety to it. What it protects and what it does not: [SECURITY.md](SECURITY.md).
+> **This is a beta. Its cryptography has not been verified by independent third parties.** Do not use it for anything critical, or where somebody's safety or freedom depends on it.
+> It is provided "as is", without warranty: you use it at your own risk. What it protects and what it does not: [SECURITY.md](SECURITY.md).
+
+All the code is open, so anybody can check it: [the app](https://github.com/AlessioMoraschini/screept-android) (this repository) and [the engine that encrypts](https://github.com/AlessioMoraschini/ScreepT_Repository/tree/master/ScreepT_Crypter), shared with the desktop ScreepT.
 
 [Download the APK](https://github.com/AlessioMoraschini/screept-android/releases/latest) (Android 8 or later). *In italiano: più sotto.*
 
@@ -61,7 +64,8 @@ git clone --recurse-submodules https://github.com/AlessioMoraschini/screept-andr
 
 ## In italiano
 
-La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata end-to-end, senza account né numero. **Sperimentale, mai verificata da terzi.**
+La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata end-to-end, senza account né numero. **È una beta e la sua crittografia non è stata verificata da terze parti indipendenti**:
+non usarla per nulla di critico. È fornita "così com'è", senza garanzie, a tuo rischio. Tutto il codice è aperto: [l'app](https://github.com/AlessioMoraschini/screept-android) e [il motore che cifra](https://github.com/AlessioMoraschini/ScreepT_Repository/tree/master/ScreepT_Crypter).
 Per iniziare: sul PC "Invita qualcuno", sul telefono (stessa Wi-Fi) "Ho un invito" e inquadra il QR, poi confrontate il numero di sicurezza.
 Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Dalla 0.3.0 può farlo da sola, se lo attivi in Impostazioni, Aggiornamenti. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
 Fuori casa, con i dati mobili, serve che il PC sia raggiungibile da internet, oppure un relay o il SCPT Link Server attivato per quella chat da entrambe le parti.

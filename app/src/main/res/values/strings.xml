@@ -27,7 +27,15 @@
     <string name="forgot">I forgot the password: start again…</string>
     <string name="forgot_confirm">Start with a new key? This chat begins empty and your contacts need new invites. The old data stays on the phone, encrypted, but without its password nobody can open it.</string>
     <string name="start_again">Start again</string>
-    <string name="beta_short">Experimental, not audited</string>
+    <string name="beta_short">Beta, not verified by third parties</string>
+    <string name="beta_title">Before you start</string>
+    <string name="beta_headline">This is a beta. Its cryptography has not been verified by independent third parties.</string>
+    <string name="beta_text">The chat is built from public, standard parts (Noise, X25519, ML-KEM-768, ChaCha20-Poly1305), but nobody outside the project has checked how they are put together. There can be bugs, also in what protects your messages.\n\nDo not use it for anything critical, or where your safety, your freedom or those of others depend on it: for that, choose apps with public independent audits.</string>
+    <string name="beta_open">All the code is open, the app and the engine that encrypts: anybody can read it, check it and report problems.</string>
+    <string name="beta_app_source">Code of the app on GitHub</string>
+    <string name="beta_engine_source">Code of the engine on GitHub</string>
+    <string name="beta_accept">I understand, continue</string>
+    <string name="beta_no_warranty">The app is free and provided “as is”, without warranties of any kind: you use it at your own risk and, to the extent permitted by law, the author is not liable for data loss or other damages (Apache License 2.0).</string>
     <string name="invite">Invite</string>
     <string name="join">I have an invite</string>
     <string name="group_new">New group</string>
@@ -49,7 +57,7 @@
     <string name="listening">Listening on port %1$d</string>
     <string name="notice_encrypted">Messages and files are end-to-end encrypted</string>
     <string name="notice_title">How it is protected</string>
-    <string name="notice_text">Key exchange: Noise protocol with X25519 and ML-KEM-768 together (hybrid, post-quantum). Recorded traffic stays unreadable, even for a future quantum computer, unless both are broken.\n\nEvery message and file is sealed with ChaCha20-Poly1305 and the keys of a session keep changing.\n\nNobody in the middle sees the content: a relay or a server, if you use one, carries only encrypted data.\n\nPress Verify and compare the number with your contact to be sure nobody is in the middle.\n\nExperimental: built only from standard parts, but not reviewed by third parties.</string>
+    <string name="notice_text">Key exchange: Noise protocol with X25519 and ML-KEM-768 together (hybrid, post-quantum). Recorded traffic stays unreadable, even for a future quantum computer, unless both are broken.\n\nEvery message and file is sealed with ChaCha20-Poly1305 and the keys of a session keep changing.\n\nNobody in the middle sees the content: a relay or a server, if you use one, carries only encrypted data.\n\nPress Verify and compare the number with your contact to be sure nobody is in the middle.\n\nBeta: built only from standard parts, but the cryptography has not been verified by independent third parties. Do not rely on it for anything critical.</string>
     <string name="send">Send</string>
     <string name="attach">Attach</string>
     <string name="attach_photo">Photos</string>
@@ -232,7 +240,6 @@
     <string name="lock_now_note">You are offline until you type it again.</string>
     <string name="about">About</string>
     <string name="about_text">Version %1$s, open source (Apache 2.0). Same engine as the desktop ScreepT.</string>
-    <string name="about_site">Site and source code</string>
     <string name="send_to">Send to…</string>
     <string name="no_chats">No chat to send to yet</string>
     <string name="err_bad_prefix">Not a ScreepT invite (it begins with “scpt-”)</string>
@@ -325,7 +332,6 @@
     <string name="battery_balanced_note">The phone sleeps and wakes up for a moment every minute to keep the connection. It needs the battery setting below to save also when the phone is left still for long.</string>
     <string name="battery_saver_note">The connection may drop while the phone sleeps: messages can arrive about 15 minutes late, or more. Nothing is lost.</string>
     <string name="settings_security">Privacy and security</string>
-    <string name="security_note">Experimental: nobody has audited the protocol and the code yet. Do not entrust your safety or your freedom to it alone.</string>
     <string name="strict">Strictest settings</string>
     <string name="strict_text">In one step: no screenshots, no text in the notifications, no metadata in photos, nobody sees when you have the app open or what you read, fingerprint or PIN every time you open the app, and the password no longer kept on the phone.\n\nWhen Android closes the app or the phone restarts, you are offline until you type the password.</string>
     <string name="strict_go">Turn on</string>

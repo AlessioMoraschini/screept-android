@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.0 - not released yet
+
+> The engine of ScreepT 0.9.128, and a clear notice: this is a beta, not verified by third parties.
+
+### New
+- At the first start, and in the settings, the app says what it is not: a beta, whose cryptography has not been verified by independent third parties, without warranty. With the links to the code of the app and of the engine, all open.
+
+### Improved
+- Names chosen by others are cleaned before they are shown: no invisible characters that change how a line reads.
+- Who connects and then sends nothing, or one byte at a time, is dropped after 30 seconds; who sends data without end is stopped before it fills the memory.
+- A failed connection no longer stops the app from receiving the next ones.
+- The relay of an invite is remembered by the engine itself, on both sides.
+
+*Italiano*
+
+> Il motore di ScreepT 0.9.128 e un avviso chiaro: è una beta, non verificata da terze parti.
+
+### Novità
+- Al primo avvio, e nelle impostazioni, l'app dice che cosa non è: una beta, la cui crittografia non è stata verificata da terze parti indipendenti, senza garanzie. Con i link al codice dell'app e del motore, tutto aperto.
+
+### Migliorato
+- I nomi scelti dagli altri vengono ripuliti prima di essere mostrati: niente caratteri invisibili che cambiano come si legge una riga.
+- Chi si collega e poi non manda nulla, o un byte alla volta, viene chiuso dopo 30 secondi; chi manda dati senza fine viene fermato prima che riempia la memoria.
+- Un collegamento fallito non impedisce più di ricevere i successivi.
+- Il relay di un invito è ricordato dal motore stesso, da entrambe le parti.
+
 ## 0.4.0 - 2026-12-26
 
 > You choose how long an invite lasts.

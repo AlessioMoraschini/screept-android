@@ -136,6 +136,11 @@ class MainActivity : ComponentActivity() {
         val requests by app.chat.requests.collectAsState()
         Box(Modifier.fillMaxSize().background(colors.panel)) {
             if (locked) return@Box
+            val accepted by app.chat.prefs.betaAccepted.flow.collectAsState()
+            if (!accepted) {
+                BetaScreen { app.chat.prefs.betaAccepted.on = true }
+                return@Box
+            }
             if (phase != Chat.Phase.OPEN) {
                 // for a moment, while the kept password opens it
                 if (phase == Chat.Phase.CLOSED && !app.chat.vault.opensAlone) DoorScreen(ui)

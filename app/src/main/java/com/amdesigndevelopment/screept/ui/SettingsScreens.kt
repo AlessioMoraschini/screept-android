@@ -160,7 +160,6 @@ fun SettingsScreen(ui: Ui) {
         Hint(stringResource(R.string.settings_battery_note))
         HorizontalDivider(color = colors.line)
         Heading(stringResource(R.string.settings_security))
-        Hint(stringResource(R.string.security_note))
         Secondary(stringResource(R.string.strict), Modifier.fillMaxWidth(), icon = Icons.Default.Shield) { strict = true }
         Flag(prefs.hideContent, R.string.settings_hide, null)
         Flag(prefs.lock, R.string.settings_lock, null) {
@@ -193,9 +192,7 @@ fun SettingsScreen(ui: Ui) {
         Secondary(stringResource(R.string.wipe), Modifier.fillMaxWidth(), danger = true) { wiping = true }
         Heading(stringResource(R.string.about))
         Hint(stringResource(R.string.about_text, BuildConfig.VERSION_NAME))
-        Secondary(stringResource(R.string.about_site), Modifier.fillMaxWidth()) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AlessioMoraschini/screept-android")))
-        }
+        BetaText()
         UpdateSettings(ui)
     }
     if (strict) Ask(stringResource(R.string.strict), stringResource(R.string.strict_text), stringResource(R.string.strict_go), false, { strict = false }) {

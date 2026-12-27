@@ -67,13 +67,6 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val givenVotes = ConcurrentHashMap.newKeySet<String>()
     private val laterVotes = ConcurrentHashMap.newKeySet<String>()
     private val announcedVotes = ConcurrentHashMap.newKeySet<String>()
-    /**
-     * Who used an invite of ours through our relay, until the contact exists. The engine writes the relay only in the contact of
-     * who joins: without it in ours too, we would never go back there and the two would not meet again after the first time.
-     */
-    private val cameByRelay = ConcurrentHashMap<String, String>()
-    /** Our invites that go through the relay, for a contact we already have: the engine does not write the relay in it either */
-    private val relayInvites = java.util.concurrent.CopyOnWriteArrayList<LinkInvite>()
     /** Invites made to find somebody again: contact id to invite. Whoever uses one with another key is not that person */
     private val resyncs = ConcurrentHashMap<String, LinkInvite>()
     /** Who has the app in front; missing = a version that does not say it (the PC, 0.1.0). With when each one left it */
@@ -213,7 +206,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         synchronized(lock) {
             chats.clear(); unread.clear(); known.clear()
         }
-        relayInvites.clear(); openInvites.clear(); resyncs.clear(); saveChoice.clear()
+        openInvites.clear(); resyncs.clear(); saveChoice.clear()
         Files.forget(context)
         _requests.value = emptyList()
         _phase.value = Phase.CLOSED
@@ -623,7 +616,6 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         // an invite lists the addresses of this phone, unless it goes through a relay
         if (prefs.onlyProxy.on && !(viaRelay && m.relay().isNotEmpty())) throw IOException(context.getString(R.string.only_proxy_invite))
         val made = if (groupId == null) m.createInvite(viaRelay, hints, minutes).let {
-            if (it.isBehindNat) relayInvites += it
             if (again != null) resyncs[again] = it
             Invite(it.toText(), it, null)
         }
@@ -814,7 +806,6 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             for (c in m.contacts()) {
                 val fresh = synchronized(lock) { known.add(c.id()).also { if (it) chats.putIfAbsent(c.id(), emptyList()) } }
                 if (fresh) m.setPersistent(c, saveChoice.remove(c.id()) ?: prefs.saveChats.on)
-                cameByRelay.remove(c.id())?.let { if (c.relay().isEmpty()) m.setAddresses(c, c.addresses(), it) }
             }
             refresh()
         }
@@ -888,8 +879,6 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 ?.also { resyncs.remove(it.key) }?.let { e -> m?.contacts()?.firstOrNull { it.id() == e.key }?.name() }
             val r = Request(request.contactId(), request.safetyNumber(), System.currentTimeMillis() + REQUEST_MILLIS, instead)
             waitingRequests[r.id] = request
-            val relay = manager?.relay().orEmpty()
-            if (relay.isNotEmpty() && request.remoteAddress().endsWith(":" + relay.substringAfterLast(':'))) cameByRelay[r.id] = relay
             _requests.update { all -> all.filter { it.id != r.id } + r }
             if (!visible) notifier.request()
             scope.launch {
@@ -903,11 +892,6 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             when (code) {
                 LinkSessionManager.NOTICE_REUNITED -> {
                     resyncs.remove(contact.id())
-                    val m = manager
-                    relayInvites.firstOrNull { m?.isPending(it) == false && !it.isExpired(System.currentTimeMillis() / 1000) }?.let {
-                        relayInvites.remove(it)
-                        m?.setAddresses(contact, contact.addresses(), it.hints().first())
-                    }
                     say(R.string.event_reunited, contact.name())
                 }
                 LinkSessionManager.NOTICE_NOT_ACCEPTED -> {

@@ -27,7 +27,15 @@
     <string name="forgot">Non ricordo la password: ricomincia…</string>
     <string name="forgot_confirm">Iniziare con una chiave nuova? La chat riparte vuota e i contatti avranno bisogno di nuovi inviti. I vecchi dati restano sul telefono, cifrati, ma senza la loro password nessuno può aprirli.</string>
     <string name="start_again">Ricomincia</string>
-    <string name="beta_short">Sperimentale, non verificato</string>
+    <string name="beta_short">Beta, non verificata da terze parti</string>
+    <string name="beta_title">Prima di iniziare</string>
+    <string name="beta_headline">Questa è una beta. La sua crittografia non è stata verificata da terze parti indipendenti.</string>
+    <string name="beta_text">La chat è costruita con parti pubbliche e standard (Noise, X25519, ML-KEM-768, ChaCha20-Poly1305), ma nessuno al di fuori del progetto ha controllato come sono messe insieme. Possono esserci bug, anche in ciò che protegge i tuoi messaggi.\n\nNon usarla per nulla di critico, né dove ne dipendano la sicurezza o la libertà tua o di altri: per quello scegli app con verifiche indipendenti pubbliche.</string>
+    <string name="beta_open">Tutto il codice è aperto, sia l\'app sia il motore che cifra: chiunque può leggerlo, controllarlo e segnalare problemi.</string>
+    <string name="beta_app_source">Codice dell\'app su GitHub</string>
+    <string name="beta_engine_source">Codice del motore su GitHub</string>
+    <string name="beta_accept">Ho capito, continua</string>
+    <string name="beta_no_warranty">L\'app è gratuita e fornita “così com\'è”, senza garanzie di alcun tipo: la usi a tuo rischio e, nei limiti consentiti dalla legge, l\'autore non risponde di perdite di dati o altri danni (Apache License 2.0).</string>
     <string name="invite">Invita</string>
     <string name="join">Ho un invito</string>
     <string name="group_new">Nuovo gruppo</string>
@@ -49,7 +57,7 @@
     <string name="listening">In ascolto sulla porta %1$d</string>
     <string name="notice_encrypted">Messaggi e file sono cifrati end-to-end</string>
     <string name="notice_title">Come è protetta</string>
-    <string name="notice_text">Scambio delle chiavi: protocollo Noise con X25519 e ML-KEM-768 insieme (ibrido, post-quantum). Il traffico registrato resta illeggibile, anche per un futuro computer quantistico, a meno che vengano violati entrambi.\n\nOgni messaggio e file è sigillato con ChaCha20-Poly1305 e le chiavi della sessione si rinnovano di continuo.\n\nNessuno in mezzo vede il contenuto: un relay o un server, se li usi, portano solo dati cifrati.\n\nPremi Verifica e confronta il numero con il tuo contatto per essere sicuro che nessuno sia in mezzo.\n\nSperimentale: costruita solo con parti standard, ma non revisionata da terzi.</string>
+    <string name="notice_text">Scambio delle chiavi: protocollo Noise con X25519 e ML-KEM-768 insieme (ibrido, post-quantum). Il traffico registrato resta illeggibile, anche per un futuro computer quantistico, a meno che vengano violati entrambi.\n\nOgni messaggio e file è sigillato con ChaCha20-Poly1305 e le chiavi della sessione si rinnovano di continuo.\n\nNessuno in mezzo vede il contenuto: un relay o un server, se li usi, portano solo dati cifrati.\n\nPremi Verifica e confronta il numero con il tuo contatto per essere sicuro che nessuno sia in mezzo.\n\nBeta: costruita solo con parti standard, ma la crittografia non è stata verificata da terze parti indipendenti. Non farci affidamento per nulla di critico.</string>
     <string name="send">Invia</string>
     <string name="attach">Allega</string>
     <string name="attach_photo">Foto</string>
@@ -232,7 +240,6 @@
     <string name="lock_now_note">Sei offline finché non la riscrivi.</string>
     <string name="about">Informazioni</string>
     <string name="about_text">Versione %1$s, open source (Apache 2.0). Stesso motore di ScreepT per desktop.</string>
-    <string name="about_site">Sito e codice sorgente</string>
     <string name="send_to">Invia a…</string>
     <string name="no_chats">Non c\'è ancora una chat a cui inviare</string>
     <string name="err_bad_prefix">Non è un invito di ScreepT (inizia con “scpt-”)</string>
@@ -325,7 +332,6 @@
     <string name="battery_balanced_note">Il telefono dorme e si sveglia un attimo ogni minuto per tenere la connessione. Per risparmiare anche quando il telefono resta fermo a lungo serve l\'impostazione della batteria qui sotto.</string>
     <string name="battery_saver_note">La connessione può cadere mentre il telefono dorme: i messaggi possono arrivare con circa 15 minuti di ritardo, o più. Nulla va perso.</string>
     <string name="settings_security">Privacy e sicurezza</string>
-    <string name="security_note">Sperimentale: nessuno ha ancora verificato protocollo e codice. Non affidarle da sola la tua sicurezza o la tua libertà.</string>
     <string name="strict">Protezione massima</string>
     <string name="strict_text">In un colpo solo: niente screenshot, niente testo nelle notifiche, niente metadati nelle foto, nessuno vede quando hai l\'app aperta o cosa hai letto, impronta o PIN a ogni apertura, e password non più conservata sul telefono.\n\nQuando Android chiude l\'app o il telefono si riavvia, sei offline finché non scrivi la password.</string>
     <string name="strict_go">Attiva</string>

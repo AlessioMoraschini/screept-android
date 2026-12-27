@@ -72,6 +72,9 @@ class Prefs(context: Context) {
     /** Nothing goes out, and nobody comes in, except through the proxy */
     val onlyProxy = Flag("only_proxy", false)
 
+    /** The disclaimer was read and accepted: beta, cryptography not verified by third parties, no warranty */
+    val betaAccepted = Flag("beta_accepted", false)
+
     /** Looks for new versions once a day, and installs them */
     val autoUpdate = Flag("auto_update", false)
     /** The question about it was answered */
