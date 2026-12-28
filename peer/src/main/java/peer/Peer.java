@@ -49,7 +49,7 @@ public final class Peer implements LinkSessionManager.Events {
 		if (relayPort > 0) {
 			new LinkRelay("0.0.0.0", relayPort).start();
 		}
-		manager = new LinkSessionManager(Identity.load(key, password), new File(dir, "link_chat.state"), null, port, this);
+		manager = new LinkSessionManager(Identity.load(key, password), new File(dir, "link_chat.state"), System.getProperty("peer.bind"), port, this);
 		manager.setProfile("PC Peer", null);
 		HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", control), 0);
 		http.setExecutor(Executors.newCachedThreadPool());
@@ -82,12 +82,12 @@ public final class Peer implements LinkSessionManager.Events {
 		case "state":
 			StringBuilder sb = new StringBuilder();
 			for (LinkContact x : manager.contacts()) {
-				sb.append(x.name()).append(' ').append(x.state()).append(" queued=").append(x.queued()).append(" server=").append(x.viaServer())
+				sb.append(x.name()).append(' ').append(x.state()).append(" queued=").append(x.queued()).append(" posted=").append(x.postedTexts().size()).append(" server=").append(x.viaServer())
 						.append(" addresses=").append(x.addresses()).append(" safety=").append(manager.safetyNumber(x)).append('\n');
 			}
 			return sb + "server: " + manager.serverStatus();
 		case "invite":
-			return manager.createInvite(q.containsKey("relay"), hints, 60).toText();
+			return manager.createInvite(q.containsKey("relay"), hints, 60, q.containsKey("server")).toText();
 		case "join":
 			return manager.acceptInvite(body, q.containsKey("server")).name();
 		case "send":

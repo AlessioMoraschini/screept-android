@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import screept.crypter.link.LinkSessionManager
 import com.amdesigndevelopment.screept.*
 import com.amdesigndevelopment.screept.R
 import kotlinx.coroutines.launch
@@ -134,7 +135,12 @@ fun TalkScreen(ui: Ui, key: String) {
 private fun subtitle(p: Person?, g: Group?): String {
     if (p == null) return groupState(g) + if (g!!.joining || g.left || g.members.size < 2) "" else ": " + g.members.joinToString { it.name }
     if (p.typing) return stringResource(R.string.typing)
-    return stateText(p.shown, p.lastSeen) + if (p.queued > 0) "  -  " + stringResource(R.string.queued, p.queued) else ""
+    // first where my messages are: on a narrow phone the end of the line is cut
+    return when {
+        p.queued > 0 -> stringResource(R.string.queued, p.queued) + "  -  "
+        p.left > 0 -> stringResource(R.string.left_there, p.left) + "  -  "
+        else -> ""
+    } + stateText(p.shown, p.lastSeen)
 }
 
 @Composable
@@ -146,6 +152,17 @@ private fun PersonBanner(ui: Ui, p: Person) {
         ui.chat.transport == Transport.NONE -> Banner(stringResource(R.string.no_network))
         p.viaServer && ui.state.server.closed && ui.state.relay.isEmpty() -> Banner(stringResource(R.string.away_server_closed, p.name), true,
             stringResource(R.string.away_server_settings) to { ui.go(Screen.Settings) }, call)
+        p.waits.isNotEmpty() -> {
+            val text = stringResource(when (p.waits) {
+                LinkSessionManager.WAIT_OFF -> R.string.wait_off
+                LinkSessionManager.WAIT_FIRST -> R.string.wait_first
+                LinkSessionManager.WAIT_FULL -> R.string.wait_full
+                else -> R.string.wait_rate
+            }, p.name)
+            if (p.waits == LinkSessionManager.WAIT_OFF) Banner(text, true, call, stringResource(R.string.wait_allow) to { ui.chat.setViaServer(p.id, true) })
+            else Banner(text, true, again, call)
+        }
+        p.letters -> Banner(stringResource(R.string.away_letters, p.name), false, call)
         p.meets -> Banner(stringResource(R.string.away_meets, p.name), false, again, call)
         ui.chat.transport == Transport.MOBILE -> Banner(stringResource(R.string.away_mobile, p.name, stringResource(R.string.route_switch)), false,
             stringResource(R.string.details) to { ui.go(Screen.Details("c" + p.id)) }, again)
@@ -239,11 +256,13 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
             if (!m.mine && m.author != null && first) Text(m.author, color = Palette.avatar(m.author), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             if (file != null) FileBox(ui, file) else Text(remember(m.text) { markup(m.text) }, color = colors.text, fontSize = 15.sp, lineHeight = 20.sp)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                // where it is, in words too: a little clock alone says nothing to who sees it for the first time
+                if (m.mine && (m.waiting || m.left)) Text(stringResource(if (m.waiting) R.string.waiting else R.string.on_server) + "  ", color = if (m.waiting) colors.amber else colors.muted, fontSize = 11.sp)
                 Text(Times.clock(context, m.time), color = colors.muted, fontSize = 11.sp)
                 if (m.mine && file?.done == null && file?.error == null) {
                     val receipts by ui.chat.prefs.readReceipts.flow.collectAsState()
                     val read = m.read && receipts && m.author == null
-                    Icon(if (read) Icons.Default.DoneAll else if (m.waiting) Icons.Default.Schedule else Icons.Default.Check,
+                    if (!m.left || read) Icon(if (read) Icons.Default.DoneAll else if (m.waiting) Icons.Default.Schedule else Icons.Default.Check,
                         stringResource(if (read) R.string.read else if (m.waiting) R.string.waiting else R.string.delivered),
                         Modifier.padding(start = 4.dp).size(if (read) 15.dp else 13.dp), tint = if (read) colors.accent else colors.muted)
                 }
@@ -261,8 +280,8 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
             }
             if (person != null && file?.done == null) {
                 // what still waits would leave anyway: it cannot be taken back
-                if (!m.waiting) item(R.string.delete_me) { ui.chat.deleteMessage(person.id, m, false) }
-                if (m.mine && file == null && !m.waiting && person.link == Link.ONLINE) item(R.string.delete_all) { ui.chat.deleteMessage(person.id, m, true) }
+                if (!m.waiting && !m.left) item(R.string.delete_me) { ui.chat.deleteMessage(person.id, m, false) }
+                if (m.mine && file == null && !m.waiting && !m.left && person.link == Link.ONLINE) item(R.string.delete_all) { ui.chat.deleteMessage(person.id, m, true) }
             }
         }
     }

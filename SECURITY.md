@@ -26,7 +26,7 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 - **Updates.** Off until you turn them on. GitHub then sees your IP address once a day (or the one of the proxy) and that you use ScreepT. A file is installed only if
   it is newer and has the same signature, so GitHub cannot slip in another app; who had the signing key could.
 - **A compromised phone.** Spyware, a malicious keyboard or an unlocked phone in other hands read everything. Android only *asks* keyboards not to learn.
-- **"Open by itself"** (on by default) keeps the password sealed by the Android Keystore: who can break the running system can open the chat. "Strictest settings" turns it off.
+- **"Open by itself"** (on by default) keeps the private key (not the password) sealed by the Android Keystore: who can break the running system can open the chat. "Strictest settings" turns it off.
 - **The memory chips.** Deleted files are unlinked, not overwritten: flash memory does not allow to promise more. With the password, remains could be decrypted.
   "Wipe everything" also destroys the Keystore key.
 - **The password.** Who copies the storage can try passwords without limits, slowed only by Argon2id. New keys need 12 characters; keys made with 0.1.0 may have 8.

@@ -11,7 +11,7 @@
     <string name="reply">Reply</string>
     <string name="mark_read">Mark as read</string>
     <string name="type_here">Message</string>
-    <string name="start_title">Talk in private, phone to PC</string>
+    <string name="start_title">Talk in private</string>
     <string name="start_text">The secure chat of ScreepT: end-to-end encrypted, post-quantum, with no account and no phone number.\n\nThis phone gets its own key. For your contacts it is a person like any other: add your own PC too, to move texts and files between them.</string>
     <string name="your_name">Name your contacts see</string>
     <string name="password">Password of your private key</string>
@@ -20,7 +20,7 @@
     <string name="password_short">At least 12 characters: four words nobody would put together are fine</string>
     <string name="password_differs">The two passwords are different</string>
     <string name="keep_open">Open by itself on this phone</string>
-    <string name="keep_open_note">The password is kept sealed in the Android Keystore, so the chat comes back after a restart. Off: it is asked every time Android closes the app, and until then nobody can reach you.</string>
+    <string name="keep_open_note">This phone keeps your key sealed in the Android Keystore (not the password), so the chat comes back after a restart. Off: the password is asked every time Android closes the app, and until then nobody can reach you.</string>
     <string name="create_key">Create my key</string>
     <string name="unlock">Unlock</string>
     <string name="wrong_password">Wrong password</string>
@@ -41,7 +41,7 @@
     <string name="group_new">New group</string>
     <string name="settings">Settings</string>
     <string name="profile">My profile</string>
-    <string name="welcome_steps"><![CDATA[<b>1. On the PC</b> open the Secure chat of ScreepT and press “Invite somebody”.<br><br><b>2. Here</b> press “I have an invite” and scan the QR code.<br><br><b>3. On the PC</b> accept. From then on you find each other by yourselves.<br><br>Do it the first time on the same Wi-Fi: it always works.]]></string>
+    <string name="welcome_steps"><![CDATA[<b>1. The other person</b> opens ScreepT, on a PC (Secure chat) or on a phone, and presses “Invite”.<br><br><b>2. You</b> press “I have an invite” here and scan their QR code, or paste the text they sent you.<br><br><b>3. They accept.</b> From then on you find each other by yourselves.<br><br>You can also do the opposite: press “Invite” here.]]></string>
     <string name="online">Online</string>
     <string name="offline">Offline</string>
     <string name="connecting">Connecting…</string>
@@ -54,7 +54,7 @@
     <string name="typing">is typing…</string>
     <string name="queued">%1$d waiting</string>
     <string name="no_network">No network: what you write leaves by itself later</string>
-    <string name="listening">Listening on port %1$d</string>
+    <string name="listening">Ready: you receive messages (port %1$d)</string>
     <string name="notice_encrypted">Messages and files are end-to-end encrypted</string>
     <string name="notice_title">How it is protected</string>
     <string name="notice_text">Key exchange: Noise protocol with X25519 and ML-KEM-768 together (hybrid, post-quantum). Recorded traffic stays unreadable, even for a future quantum computer, unless both are broken.\n\nEvery message and file is sealed with ChaCha20-Poly1305 and the keys of a session keep changing.\n\nNobody in the middle sees the content: a relay or a server, if you use one, carries only encrypted data.\n\nPress Verify and compare the number with your contact to be sure nobody is in the middle.\n\nBeta: built only from standard parts, but the cryptography has not been verified by independent third parties. Do not rely on it for anything critical.</string>
@@ -64,7 +64,7 @@
     <string name="attach_file">File</string>
     <string name="back">Back</string>
     <string name="too_long">Too long: the limit is %1$d characters</string>
-    <string name="waiting">Not sent yet</string>
+    <string name="waiting">Still on this phone</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
     <string name="save_as">Save a copy…</string>
@@ -142,7 +142,7 @@
     <string name="verify">Verify</string>
     <string name="verified">Verified</string>
     <string name="safety_title">Safety number</string>
-    <string name="safety_text">Compare these digits with %1$s by voice or in person. If they are the same, nobody got in the middle.</string>
+    <string name="safety_text">To be sure that nobody is in the middle, compare these digits with %1$s by voice or in person: they must be the same. You can do it now or later, from the shield in the chat.</string>
     <string name="safety_done">We compared them and they match</string>
     <string name="details">Details</string>
     <string name="details_name">Name (empty = the one they chose)</string>
@@ -336,8 +336,8 @@
     <string name="battery_instant">Immediate</string>
     <string name="battery_balanced">Balanced</string>
     <string name="battery_saver">Saver</string>
-    <string name="battery_instant_note">The processor stays awake while a contact is online. It uses the most battery.</string>
-    <string name="battery_balanced_note">The phone sleeps and wakes up for a moment every minute to keep the connection. It needs the battery setting below to save also when the phone is left still for long.</string>
+    <string name="battery_instant_note">Messages arrive within seconds: the processor stays awake while a contact is online or can leave you messages at the server. It uses the most battery.</string>
+    <string name="battery_balanced_note">The phone sleeps and wakes up for a moment: every minute while you are connected or have just written, every 3 minutes when it is quiet. Android can make it longer when the phone is left still for long: the battery setting below helps. When you open the app everything arrives at once.</string>
     <string name="battery_saver_note">The connection may drop while the phone sleeps: messages can arrive about 15 minutes late, or more. Nothing is lost.</string>
     <string name="settings_security">Privacy and security</string>
     <string name="strict">Strictest settings</string>
@@ -393,4 +393,18 @@
     <string name="join_server_problem">The server does not answer. Check your network and the address in Settings, Connection.</string>
     <string name="join_nobody_at_server">The server works, but who invited you is not there.\n1. Their chat must be open, with the network on.\n2. The invite may be used or expired: ask for a new one.</string>
     <string name="server_auto">Use it by itself when the direct connection does not work</string>
+    <string name="on_server">On the server</string>
+    <string name="left_there">%1$d on the server</string>
+    <string name="away_letters">%1$s is not there right now. Write as usual: your messages wait on the server, sealed (it cannot read them), and arrive as soon as they open ScreepT, even if your phone is off.</string>
+    <string name="wait_off">Your messages wait on this phone until you are both online. If this chat may use the server, %1$s finds them as soon as they open ScreepT. They are sealed: the server cannot read them. %1$s has to allow it too.</string>
+    <string name="wait_allow">Use the server</string>
+    <string name="wait_first">This chat may use the server, but messages can wait there only after you and %1$s have been online together once, both with an up to date ScreepT and the server allowed. Until then they wait on this phone.</string>
+    <string name="wait_full">The server has no more room for messages to %1$s until some are read. The others wait on this phone and leave by themselves.</string>
+    <string name="wait_rate">Many messages in a short time: the last ones leave by themselves in a few seconds.</string>
+    <string name="relay_how">A relay is a PC that lets two people meet who cannot connect directly. A friend starts it in ScreepT on the PC (Secure chat, Settings, Connection, “Start a relay on this PC”) and gives you its address, for example 203.0.113.5:47651. Write it here, and the other person does the same. It passes sealed data: it cannot read it, and keeps nothing, so you both need the chat open. Leave it empty if you do not need it.</string>
+    <string name="joined">You and %1$s are connected.</string>
+    <string name="safety_chat">Go to the chat</string>
+    <string name="server_works">The server works.</string>
+    <string name="server_checking">Checking the server…</string>
+    <string name="advanced_note">Relay, proxy and port. Most people never need them.</string>
 </resources>

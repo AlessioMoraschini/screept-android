@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.2 - 2026-12-28
+
+> Write to who is away: the message arrives as soon as they open the app.
+
+### New
+- If the chat may use the server your messages wait there, sealed (it cannot read them), and your contact finds them a moment after opening ScreepT, even if your phone is off by then. They are deleted from the server as soon as they arrive, after 30 days at most. Both need this version (0.9.132 on the PC, server 0.1.5), the server allowed for that chat, and to have been online together once since the update.
+- Every message says where it is: still on this phone, on the server, delivered, read. A chat with messages that wait says why and what to do.
+
+### Improved
+- Opening the app is much faster when Android had closed it: the messages that wait are there in about two seconds.
+- "Open by itself" keeps your key sealed in the Android Keystore, no longer the password.
+- A thin line moves while the server is asked for new messages. With nobody connected the phone still asks every few minutes in the background.
+- After joining a chat the app says that you are connected and leads you to it; the safety number can be compared later.
+- Settings: relay, proxy and port are under "Advanced options", with a relay explained; saving the server says at once whether it works.
+
 ## 0.6.1 - 2026-12-28
 
 > Always in touch, without reconnecting by hand.

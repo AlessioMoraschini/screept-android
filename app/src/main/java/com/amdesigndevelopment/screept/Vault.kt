@@ -6,9 +6,9 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import screept.crypter.engine.Identity
+import screept.crypter.engine.OpenIdentity
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.CharBuffer
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.text.SimpleDateFormat
@@ -21,8 +21,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Where the private key of this phone lives: the same password protected file as on the desktop (Argon2id + AES-256-GCM).
- * To let the chat come back by itself (after a restart, or when Android closes it) the password can be kept too, sealed
- * by a key that never leaves the Android Keystore. Nothing here is ever part of a backup.
+ * To let the chat come back by itself (after a restart, or when Android closes it) the private key can be kept too, sealed
+ * by a key that never leaves the Android Keystore: not the password, and no slow Argon2id at every start. Nothing here is ever part of a backup.
  */
 class Vault(context: Context) {
 
@@ -31,24 +31,27 @@ class Vault(context: Context) {
     private val prefs = context.getSharedPreferences("unlock", Context.MODE_PRIVATE)
 
     val exists get() = keyFile.isFile
-    val opensAlone get() = exists && prefs.contains(SEALED)
+    val opensAlone get() = exists && (prefs.contains(SEALED_KEY) || prefs.contains(SEALED))
 
     fun create(password: CharArray): Identity = Identity.generate().also { it.save(keyFile, password) }
 
     fun open(password: CharArray): Identity = Identity.load(keyFile, password)
 
-    /** Null when the password is not kept, or the Keystore lost its key (then the user types it again) */
+    /** Null when the key is not kept, or the Keystore lost its key (then the user types it again) */
     fun openAlone(): Identity? {
-        val sealed = prefs.getString(SEALED, null) ?: return null
+        val direct = prefs.getString(SEALED_KEY, null)
+        val sealed = direct ?: prefs.getString(SEALED, null) ?: return null
         return try {
             val bytes = Base64.decode(sealed, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, bytes, 0, IV_BYTES))
             val plain = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
+            if (direct != null) return try { OpenIdentity.of(plain) } finally { plain.fill(0) }
+            // until 0.6.1 the password was kept: from now on the key, and the password goes
             val chars = Charsets.UTF_8.decode(ByteBuffer.wrap(plain))
             val password = CharArray(chars.remaining()).also { chars.get(it) }
             try {
-                open(password)
+                open(password).also(::remember)
             } finally {
                 plain.fill(0)
                 password.fill('\u0000')
@@ -59,16 +62,15 @@ class Vault(context: Context) {
         }
     }
 
-    fun remember(password: CharArray) {
-        val encoded = Charsets.UTF_8.encode(CharBuffer.wrap(password))
-        val plain = ByteArray(encoded.remaining()).also { encoded.get(it) }
+    fun remember(id: Identity) {
+        val plain = OpenIdentity.bytes(id)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
-        prefs.edit { putString(SEALED, Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)) }
+        prefs.edit { putString(SEALED_KEY, Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)); remove(SEALED) }
         plain.fill(0)
     }
 
-    fun forget() = prefs.edit { remove(SEALED) }
+    fun forget() = prefs.edit { remove(SEALED); remove(SEALED_KEY) }
 
     /** A forgotten password: everything is put aside with the date in the name, as on the desktop. Nothing is deleted. */
     fun startAgain() {
@@ -95,6 +97,7 @@ class Vault(context: Context) {
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "screept.unlock"
         const val SEALED = "sealed"
+        const val SEALED_KEY = "sealed_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_BYTES = 12
     }

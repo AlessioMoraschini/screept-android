@@ -376,6 +376,8 @@ fun SafetyScreen(ui: Ui, id: String) {
     val p = ui.state.people[id] ?: return
     Page(stringResource(R.string.safety_title), ui::back) {
         if (p.link != Link.ONLINE) Text(stringResource(R.string.join_wait, p.name), color = colors.accent, fontWeight = FontWeight.Bold)
+        else if (!p.verified) Text(stringResource(R.string.joined, p.name), color = colors.accent, fontWeight = FontWeight.Bold)
+        Primary(stringResource(R.string.safety_chat), Modifier.fillMaxWidth(), p.link == Link.ONLINE || p.verified, onClick = ui::back)
         Body(stringResource(R.string.safety_text, p.name))
         SafetyNumber(p.safety)
         Toggle(stringResource(R.string.safety_done), null, p.verified) { ui.chat.setVerified(id, it) }

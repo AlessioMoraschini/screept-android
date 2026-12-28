@@ -65,7 +65,7 @@ public final class HttpPipeSocket extends Socket {
 	private final Object readLock = new Object();
 	private final Deque<byte[]> inbox = new ArrayDeque<byte[]>();
 	private int inboxOffset;
-	private int lastSeq;
+	private volatile int lastSeq;
 	private boolean peerSeen;
 	private boolean remoteClosed;
 
@@ -77,6 +77,58 @@ public final class HttpPipeSocket extends Socket {
 
 	private volatile boolean closed;
 	private volatile int timeoutMillis;
+
+	/**
+	 * One small question for all the silent pipes of a device replaces the polls of each: a pipe where nobody writes rests here until
+	 * it is told that there is something (or for {@link #REST_MILLIS}, if nobody tells anything).
+	 */
+	public static final class Bell {
+		private final java.util.Set<HttpPipeSocket> resting = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		private volatile boolean works;
+
+		public void setWorks(boolean works) {
+			this.works = works;
+		}
+
+		public java.util.List<HttpPipeSocket> resting() {
+			return new java.util.ArrayList<HttpPipeSocket>(resting);
+		}
+
+		public void ringAll() {
+			for (HttpPipeSocket p : resting()) {
+				p.ring();
+			}
+		}
+	}
+
+	private static final int REST_MILLIS = 25000;
+
+	/** Ends the pause between two polls: there is something to read, or somebody wants to know now */
+	public void ring() {
+		synchronized (sent) {
+			sentSomething = true;
+			sent.notifyAll();
+		}
+	}
+
+	/** How the server is asked about this pipe: token/side/last chunk read */
+	public String place() {
+		return LinkServerClient.hex(token) + "/" + side + "/" + lastSeq;
+	}
+
+	private void rest() throws IOException {
+		Bell bell = client.bell;
+		if (bell == null || !bell.works || waitSeconds > 0 || System.currentTimeMillis() - talkedAt < MINUTE) {
+			quiet(pace());
+			return;
+		}
+		bell.resting.add(this);
+		try {
+			quiet(REST_MILLIS);
+		} finally {
+			bell.resting.remove(this);
+		}
+	}
 
 	public HttpPipeSocket(LinkServerClient client, byte[] token, int side) {
 		this.client = client;
@@ -291,7 +343,7 @@ public final class HttpPipeSocket extends Socket {
 							failingSince = tolerate(e, failingSince);
 						}
 						if (inbox.isEmpty() && !remoteClosed) {
-							quiet(pace());
+							rest();
 						}
 					}
 				}

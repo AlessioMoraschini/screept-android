@@ -18,6 +18,8 @@ data class Msg(
     val file: FileRef? = null,
     /** Mine, and not surely arrived: it leaves by itself when the contact is back */
     val waiting: Boolean = false,
+    /** Mine, left at the server: the contact finds it as soon as it opens the app */
+    val left: Boolean = false,
     val author: String? = null,
     /** Mine, and the contact had it on the screen */
     val read: Boolean = false,
@@ -40,6 +42,8 @@ data class Person(
     val away: Boolean, val meets: Boolean, val favourite: Boolean, val sharedGroups: List<String>,
     /** What the owner of this phone reads: "online" is who has the app in front, not who is just reachable */
     val shown: Link,
+    /** Texts at the server; [letters] = what is written now goes there; [waits] = why the others stay on this phone, see LinkSessionManager.whyItWaits */
+    val left: Int, val letters: Boolean, val waits: String,
 )
 
 data class Vote(val group: String, val id: String, val rejoin: Boolean, val who: String, val approvals: Int, val required: Int) {
@@ -85,6 +89,8 @@ data class Snapshot(
     val relay: String = "",
     val socks: String = "",
     val savedPort: Int = 0,
+    /** The server is being asked for new messages */
+    val checking: Boolean = false,
 )
 
 data class ServerConfig(val url: String = "", val code: String = "", val user: String = "", val share: Boolean = true, val status: String = "", val allowed: Boolean = true) {

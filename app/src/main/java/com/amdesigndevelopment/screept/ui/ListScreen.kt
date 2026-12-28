@@ -36,12 +36,14 @@ fun ListScreen(ui: Ui) {
             IconButton({ ui.go(Screen.Profile) }) { Avatar(s.myName, "me", s.myAvatar, 30.dp) }
             IconButton({ ui.go(Screen.Settings) }) { Icon(Icons.Default.Settings, stringResource(R.string.settings), tint = colors.text) }
         }
+        Checking(s.checking)
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Primary(stringResource(R.string.join), Modifier.weight(1f), icon = Icons.Default.QrCodeScanner) { ui.go(Screen.Join("")) }
                 Secondary(stringResource(R.string.invite), Modifier.weight(1f), icon = Icons.Default.QrCode2) { ui.go(Screen.Invite(null, null)) }
             }
         }
+        UpdateBanner(ui)
         GlobalBanners(ui)
         if (s.rows.isEmpty()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp)) {
@@ -70,7 +72,6 @@ fun ListScreen(ui: Ui) {
 /** What waits for an answer and does not belong to one chat only */
 @Composable
 fun GlobalBanners(ui: Ui) {
-    UpdateBanner(ui)
     for (o in ui.state.offers.take(2)) {
         val text = stringResource(R.string.group_offer, o.who, o.groupName) + if (o.wantsPast) " " + stringResource(R.string.group_offer_past) else ""
         Banner(text, true, stringResource(R.string.reject) to { ui.chat.declineOffer(o) }, stringResource(R.string.accept) to { ui.chat.acceptOffer(o) })

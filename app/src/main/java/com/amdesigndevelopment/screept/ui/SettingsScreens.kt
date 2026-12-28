@@ -241,8 +241,8 @@ private fun ServerSettings(ui: Ui) {
     val used = s.on && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
     if (s.closed) Text(stringResource(R.string.code_needed), color = colors.amber)
     else if (s.busy) Hint(stringResource(R.string.server_busy))
-    else if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(stringResource(R.string.server_status, s.status))
-    Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badUser == null) { ui.chat.setServer(ServerConfig(url, code, user, share, allowed = allowed)) }
+    else if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(if (s.status == "ok") stringResource(R.string.server_works) else stringResource(R.string.server_status, s.status))
+    Primary(stringResource(if (ui.state.checking) R.string.server_checking else R.string.save), Modifier.fillMaxWidth(), badUser == null && !ui.state.checking) { ui.chat.setServer(ServerConfig(url, code, user, share, allowed = allowed)) }
 }
 
 @Composable
@@ -256,8 +256,13 @@ private fun NetworkSettings(ui: Ui) {
     val scope = rememberCoroutineScope()
     val only by ui.chat.prefs.onlyProxy.flow.collectAsState()
     val badSocks = wrong.takeIf { (socks.isNotBlank() || only) && !Chat.isAddress(socks) }
+    // nobody needs these to chat: they are here for who knows what they are
+    var open by rememberSaveable { mutableStateOf(ui.state.relay.isNotEmpty() || ui.state.socks.isNotEmpty() || only) }
     Heading(stringResource(R.string.settings_connection))
+    Toggle(stringResource(R.string.advanced), stringResource(R.string.advanced_note), open) { open = it }
+    if (!open) return
     Field(stringResource(R.string.settings_relay), relay, problem = badRelay) { relay = it }
+    Hint(stringResource(R.string.relay_how))
     Field(stringResource(R.string.settings_socks), socks, problem = badSocks) { socks = it }
     Toggle(stringResource(R.string.only_proxy), stringResource(R.string.only_proxy_note), only, only || ui.state.socks.isNotEmpty()) {
         ui.chat.prefs.onlyProxy.on = it

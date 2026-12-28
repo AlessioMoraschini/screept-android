@@ -49,6 +49,8 @@ public final class LinkServerClient {
 	private final String base;
 	private final String code;
 	private final Proxy proxy;
+	/** Where the silent pipes of this client rest, or null */
+	HttpPipeSocket.Bell bell;
 
 	/**
 	 * @param baseUrl    up to and including {@code /v1}, e.g. {@code https://site/wp-json/scpt-link/v1}
@@ -72,6 +74,23 @@ public final class LinkServerClient {
 			return ("http".equals(u.getProtocol()) || "https".equals(u.getProtocol())) && u.getHost() != null && !u.getHost().isEmpty();
 		} catch (IOException e) {
 			return false;
+		}
+	}
+
+	public LinkServerClient withBell(HttpPipeSocket.Bell restingPlace) {
+		this.bell = restingPlace;
+		return this;
+	}
+
+	/** The lighter entry point of this server, or empty: kept by the caller so that the next start needs no question to find it */
+	public String fastPath() {
+		return known();
+	}
+
+	/** Uses the entry point learned another time. If it does not work any more the normal address is used, as always. */
+	public void trustFastPath(String path) {
+		if (path.matches(FAST_PATH)) {
+			ENTRIES.putIfAbsent(base, new Entry(path, ENTRY_MILLIS));
 		}
 	}
 
@@ -320,38 +339,83 @@ public final class LinkServerClient {
 		return sha256Hex(box);
 	}
 
-	/** Leaves a sealed message in a box (we know the box here: the contacts derive it from their shared secret) */
-	public long mailPut(byte[] box, byte[] blob, int ttlDays) throws IOException {
-		Map<String, Object> m = call("POST", "/mailbox/put/" + dropOf(box), "{\"blob\":\"" + Base64.getEncoder().encodeToString(blob)
-				+ "\",\"ttl_days\":" + ttlDays + "}", READ_MILLIS);
-		return num(m, "id");
+	/** Leaves a sealed letter for who has the box of this drop; signed, so that the server can stop who leaves too many */
+	public void letterPut(ServerIdentity me, String drop, byte[] blob) throws IOException {
+		String text = Base64.getEncoder().encodeToString(blob);
+		long ts = System.currentTimeMillis();
+		String sig = me.sign(String.join("\n", "SCPT-LINK-MAIL-1", me.handle(), String.valueOf(ts), drop, sha256Hex(text.getBytes(StandardCharsets.US_ASCII))));
+		call("POST", "/mail/put", "{\"req\":\"" + me.handle() + "\",\"ts\":" + ts + ",\"drop\":\"" + drop + "\",\"blob\":\"" + text + "\",\"sig\":\"" + sig + "\"}", READ_MILLIS);
 	}
 
-	public List<MailItem> mailGet(byte[] box, long after, int limit) throws IOException {
-		Map<String, Object> m = call("GET", "/mailbox/get/" + hex(box) + "?after=" + after + "&limit=" + limit, null, READ_MILLIS);
-		List<MailItem> items = new ArrayList<MailItem>();
-		Object list = m.get("items");
-		if (list instanceof List) {
-			for (Object o : (List<?>) list) {
+	public static final class LetterItem {
+		/** Place of its box in the question */
+		public final int box;
+		public final long id;
+		public final byte[] blob;
+
+		LetterItem(int box, long id, byte[] blob) {
+			this.box = box;
+			this.id = id;
+			this.blob = blob;
+		}
+	}
+
+	public static final class Letters {
+		public final List<LetterItem> items = new ArrayList<LetterItem>();
+		public boolean more;
+	}
+
+	/** @param boxes "box:id" each, in hex: what is up to that id was read and is deleted, what comes after is given */
+	public Letters letters(List<String> boxes) throws IOException {
+		Map<String, Object> m = call("POST", "/mail", "{\"boxes\":\"" + join(boxes) + "\"}", READ_MILLIS);
+		Letters all = new Letters();
+		all.more = Boolean.TRUE.equals(m.get("more"));
+		if (m.get("items") instanceof List) {
+			for (Object o : (List<?>) m.get("items")) {
 				Map<String, Object> i = obj(o);
 				try {
-					items.add(new MailItem(num(i, "id"), num(i, "ts"), Base64.getDecoder().decode(str(i, "blob"))));
+					all.items.add(new LetterItem((int) num(i, "box"), num(i, "id"), Base64.getDecoder().decode(str(i, "blob"))));
 				} catch (IllegalArgumentException e) {
-					throw new IOException("The server sent a bad message", e);
+					throw new IOException("The server sent a bad letter", e);
 				}
 			}
 		}
-		return items;
+		return all;
 	}
 
-	public void mailAck(byte[] box, long upto) throws IOException {
-		call("POST", "/mailbox/ack/" + hex(box), "{\"upto\":" + upto + "}", READ_MILLIS);
+	public static final class News {
+		/** Places, in the question, of what has something new */
+		public final List<Integer> pipes = new ArrayList<Integer>();
+		public final List<Integer> mail = new ArrayList<Integer>();
+		/** How long the server wants to be left alone */
+		public int nextMillis;
+	}
+
+	/** One question for all the chats; a server before 0.1.5 answers 404 */
+	public News news(List<String> pipes, List<String> drops) throws IOException {
+		Map<String, Object> m = call("POST", "/news", "{\"pipes\":\"" + join(pipes) + "\",\"mail\":\"" + join(drops) + "\"}", READ_MILLIS);
+		News news = new News();
+		places(m.get("pipes"), news.pipes);
+		places(m.get("mail"), news.mail);
+		news.nextMillis = (int) Math.max(0, Math.min(60000, num(m, "next")));
+		return news;
+	}
+
+	private static void places(Object list, List<Integer> into) {
+		if (list instanceof List) {
+			for (Object o : (List<?>) list) {
+				if (o instanceof Number) {
+					into.add(((Number) o).intValue());
+				}
+			}
+		}
 	}
 
 	// ------------------------------------------------------------------------------------------------- plumbing
 
 	/** Address of a server to its lighter entry point; empty = there is none, or it does not work. Learned again after a while. */
 	private static final Map<String, Entry> ENTRIES = new java.util.concurrent.ConcurrentHashMap<String, Entry>();
+	private static final String FAST_PATH = "/[A-Za-z0-9._~-][A-Za-z0-9._~/-]*";
 	private static final long ENTRY_MILLIS = 6 * 3600 * 1000L;
 
 	private static final class Entry {
@@ -394,7 +458,7 @@ public final class LinkServerClient {
 		try {
 			String told = info().fast;
 			// a path and nothing else: the access code must never go to another site
-			path = told.matches("/[A-Za-z0-9._~-][A-Za-z0-9._~/-]*") ? told : "";
+			path = told.matches(FAST_PATH) ? told : "";
 		} catch (IOException e) {
 			ENTRIES.put(base, new Entry("", 60000));
 			return "";
@@ -404,6 +468,7 @@ public final class LinkServerClient {
 	}
 
 	private Map<String, Object> call(URL url, String method, String jsonBody, int readMillis) throws IOException {
+		boolean whole = false;
 		HttpURLConnection c = (HttpURLConnection) (proxy == null ? url.openConnection() : url.openConnection(proxy));
 		try {
 			c.setConnectTimeout(CONNECT_MILLIS);
@@ -418,7 +483,6 @@ public final class LinkServerClient {
 			if (jsonBody != null) {
 				byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
 				c.setDoOutput(true);
-				c.setFixedLengthStreamingMode(bytes.length);
 				c.setRequestProperty("Content-Type", "application/json");
 				OutputStream out = c.getOutputStream();
 				out.write(bytes);
@@ -427,6 +491,7 @@ public final class LinkServerClient {
 			int status = c.getResponseCode();
 			InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
 			String text = in == null ? "" : read(in);
+			whole = true;
 			if (status == 401 && text.isEmpty()) {
 				// Java hides the text of a 401 to a POST like ours; the protocol has only one reason for it
 				throw new ServerException(status, "access_code", "A valid access code is needed");
@@ -442,7 +507,9 @@ public final class LinkServerClient {
 			}
 			return answer;
 		} finally {
-			c.disconnect();
+			if (!whole) { // else the connection is used again: the next question needs no new handshake
+				c.disconnect();
+			}
 		}
 	}
 

@@ -21,8 +21,8 @@ android {
         applicationId = "com.amdesigndevelopment.screept"
         minSdk = 26 // java.nio.file and java.util.Base64, used by the engine
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.6.1"
+        versionCode = 9
+        versionName = "0.6.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

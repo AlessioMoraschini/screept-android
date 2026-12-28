@@ -63,6 +63,12 @@ fun Bar(title: String, back: (() -> Unit)?, actions: @Composable RowScope.() -> 
     }
 }
 
+/** A thin line that moves while the server is asked for new messages; its place is always there, so that nothing jumps */
+@Composable
+fun Checking(on: Boolean) = Box(Modifier.fillMaxWidth().height(2.dp).background(colors.panel)) {
+    if (on) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = colors.accent, trackColor = colors.panel)
+}
+
 /** A page of settings, details, questions: bar on top, the rest scrolls and stays above the keyboard */
 @Composable
 fun Page(title: String, back: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {

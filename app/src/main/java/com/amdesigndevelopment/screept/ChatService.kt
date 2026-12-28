@@ -117,16 +117,20 @@ class ChatService : Service() {
         if (running !== this) return
         val mode = chat.prefs.battery
         val free = power.isIgnoringBatteryOptimizations(packageName)
-        val hold = count > 0 && (mode == Battery.INSTANT || mode == Battery.BALANCED && (oldPeer || power.isDeviceIdleMode && !free))
+        val letters = chat.hasLetters()
+        val hold = letters && mode == Battery.INSTANT || count > 0 && (mode == Battery.INSTANT || mode == Battery.BALANCED && (oldPeer || power.isDeviceIdleMode && !free))
         if (hold) awake.acquire() else if (awake.isHeld) awake.release()
         val recent = lastOnline != 0L && SystemClock.elapsedRealtime() - lastOnline < RETRY_MILLIS
-        if (hold || mode != Battery.BALANCED || (application as App).visible || !(count > 0 || recent)) {
+        if (hold || mode != Battery.BALANCED || (application as App).visible || !(count > 0 || recent || letters)) {
             alarms.cancel(tick)
             alarms.cancel(tickIntent(this))
             tickAt = 0
             return
         }
-        val at = if (tickAt > SystemClock.elapsedRealtime()) tickAt else SystemClock.elapsedRealtime() + TICK_MILLIS
+        // a line has to be kept up; without one the phone only asks the server whether there is something, seldom when nobody writes
+        val talking = System.currentTimeMillis() - chat.talkedAt < TALK_MILLIS
+        val pause = if (count > 0 || recent || talking) TICK_MILLIS else MAIL_MILLIS
+        val at = if (tickAt > SystemClock.elapsedRealtime()) tickAt else SystemClock.elapsedRealtime() + pause
         tickAt = at
         if (free) alarms.cancel(tick) else alarms.cancel(tickIntent(this)) // the permission may have just changed: one kind only
         try {
@@ -143,7 +147,8 @@ class ChatService : Service() {
         stayAwake(4_000)
         thread(name = "chat keep alive") {
             if (chat.usesServer()) stayAwake(10_000) // a request to the site takes longer than a frame on an open line
-            val old = !chat.keepAlive()
+            val recent = lastOnline != 0L && SystemClock.elapsedRealtime() - lastOnline < RETRY_MILLIS
+            val old = if (count > 0 || recent) !chat.keepAlive() else oldPeer.also { chat.checkMail() }
             main.post { oldPeer = old; arrange() }
         }
     }
@@ -196,6 +201,9 @@ class ChatService : Service() {
         private const val TICK_MILLIS = 55_000L
         /** How long who has just gone is called at every tick, before leaving it to the slower alarm */
         private const val RETRY_MILLIS = 5 * 60_000L
+        /** With nobody connected: how often the server is asked for messages, and for how long after the last one it is asked at every tick */
+        private const val MAIL_MILLIS = 3 * 60_000L
+        private const val TALK_MILLIS = 20 * 60_000L
         private const val CALL_MILLIS = 15 * 60_000L
         private const val GRACE_MILLIS = 5 * 60_000L
         @Volatile private var running: ChatService? = null
@@ -223,7 +231,7 @@ class ChatService : Service() {
         fun busy(millis: Long = 10_000) { running?.stayAwake(millis) }
 
         /** The choice about the battery changed */
-        fun rearrange() { running?.let { s -> s.main.post(s::arrange) } }
+        fun rearrange() { running?.let { s -> s.chat.batteryChanged(); s.main.post(s::arrange) } }
 
         fun screenChanged(visible: Boolean) { running?.screen(visible) }
 

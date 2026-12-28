@@ -3,6 +3,7 @@ package com.amdesigndevelopment.screept
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -135,7 +136,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** First start: a new key for this phone. It is another person than the PC: two devices cannot share one key. */
     suspend fun create(name: String, password: CharArray, remember: Boolean) = withContext(Dispatchers.IO) {
         val id = vault.create(password)
-        if (remember) vault.remember(password)
+        if (remember) vault.remember(id)
         open(id)
         manager!!.setProfile(name, null)
         refresh()
@@ -143,7 +144,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     suspend fun unlock(password: CharArray, remember: Boolean) = withContext(Dispatchers.IO) {
         val id = vault.open(password)
-        if (remember) vault.remember(password) else vault.forget()
+        if (remember) vault.remember(id) else vault.forget()
         open(id)
     }
 
@@ -164,6 +165,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private fun open(id: Identity) = synchronized(startLock) {
         if (manager != null) return
         _phase.value = Phase.OPENING
+        val began = SystemClock.elapsedRealtime()
         try {
             identity = id
             val store = Archive(vault.dir, id)
@@ -183,16 +185,19 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                     unread[c.id()] = maxOf(c.unread(), unread[c.id()] ?: 0)
                     // what arrived while this was loading is on the disk already
                     chats[c.id()] = if (c.isPersistent) store.load(c.id()).map { it.copy(read = it.mine && it.time <= (readUntil[c.id()] ?: 0)) } else chats[c.id()].orEmpty()
-                    markWaiting(c)
+                    markWaiting(c, true)
                 }
                 store.sweep(chats.values.flatten().mapNotNull { it.file?.blob }.toSet())
             }
             for (g in m.groups().ids()) groupUnread[g] = m.groups().unread(g)
             manager = m
+            m.setAttentive(attentive())
             expire()
             network.start()
             _phase.value = Phase.OPEN
             refresh()
+            Log.i(TAG, "Open in ${SystemClock.elapsedRealtime() - began} ms, ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms from the start")
+            Unit
         } catch (e: Exception) {
             archive = null
             _phase.value = Phase.CLOSED
@@ -270,6 +275,22 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     fun usesServer() = manager?.serverEnabled() ?: false
 
+    /** Somebody can leave messages for us at the server, so it is worth asking */
+    fun hasLetters() = manager?.let { m -> m.contacts().any(m::leavesLetters) } ?: false
+
+    /** One small question to the server: is there something for me? */
+    fun checkMail() { if (network.transport != Transport.NONE) manager?.checkMail() }
+
+    /** The engine asks the server often while somebody looks, or when the owner prefers speed to battery */
+    private fun attentive() = visible || prefs.battery == Battery.INSTANT
+
+    fun batteryChanged() { act { it.setAttentive(attentive()) } }
+
+    /** When somebody last wrote, either way: the phone looks more often for a while */
+    @Volatile var talkedAt = 0L
+        private set
+    @Volatile private var checking = false
+
     /** Somebody is there and not connected yet: worth staying awake a little longer */
     fun somebodyWaits() = manager?.somebodyWaits() ?: false
 
@@ -324,6 +345,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     fun screen(visible: Boolean) {
         this.visible = visible
+        act { it.setAttentive(attentive()) }
         tellPresence()
         if (visible) {
             Files.sweepLent(context)
@@ -438,6 +460,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         } else {
             val c = contact(m, key.substring(1)) ?: return@act
             add(c, Msg(true, System.currentTimeMillis(), clean))
+            talkedAt = System.currentTimeMillis()
             m.send(c, clean)
             markWaiting(c)
         }
@@ -782,8 +805,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     fun setServer(config: ServerConfig) = act { m ->
         m.setServerAllowed(config.allowed)
         if (!m.saveServerSettings(config.url, config.code, config.user, config.share)) return@act say(R.string.server_bad_url)
-        val answer = m.serverCheck()
-        if (answer == "ok") say(R.string.saved) else if (answer == LinkSessionManager.SERVER_CLOSED) say(R.string.code_needed)
+        checking = true // the page says that something is going on
+        refresh()
+        val answer = try { m.serverCheck() } finally { checking = false; refresh() }
+        if (answer == "ok") say(R.string.server_works) else if (answer == LinkSessionManager.SERVER_CLOSED) say(R.string.code_needed)
         else if (answer == LinkSessionManager.SERVER_BUSY) say(R.string.server_busy) else say(R.string.server_check_failed, answer)
     }
 
@@ -825,16 +850,19 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         refresh()
     }
 
-    /** A clock on my last lines that the engine still holds; one that is only in its queue (the app was closed) gets a line */
-    private fun markWaiting(c: LinkContact) = synchronized(lock) {
+    /** Where each of my last lines is: still here, at the server, or arrived. The first time ([add]) what only the engine has gets a line */
+    private fun markWaiting(c: LinkContact, add: Boolean = false) = synchronized(lock) {
         val missing = c.queuedTexts().toMutableList()
+        val left = c.postedTexts().toMutableList()
         val marked = chats[c.id()].orEmpty().asReversed().map { m ->
             if (!m.mine || m.file != null) m else {
                 val waits = missing.lastIndexOf(m.text).takeIf { it >= 0 }?.let { missing.removeAt(it); true } ?: false
-                if (m.waiting == waits) m else m.copy(waiting = waits)
+                val there = !waits && left.lastIndexOf(m.text).takeIf { it >= 0 }?.let { left.removeAt(it); true } ?: false
+                if (m.waiting == waits && m.left == there) m else m.copy(waiting = waits, left = there)
             }
         }.asReversed()
-        chats[c.id()] = marked + missing.map { Msg(true, System.currentTimeMillis(), it, waiting = true) }
+        chats[c.id()] = if (!add) marked else marked + left.map { Msg(true, System.currentTimeMillis(), it, left = true) } +
+            missing.map { Msg(true, System.currentTimeMillis(), it, waiting = true) }
     }
 
     private val events = object : LinkSessionManager.Events {
@@ -867,6 +895,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         /** The engine confirms the text to the sender when this returns: it must be on the disk by then */
         override fun messageReceived(contact: LinkContact, text: String, timeMillis: Long) {
             ChatService.busy()
+            talkedAt = System.currentTimeMillis()
             typingUntil.remove(contact.id())
             val msg = Msg(false, timeMillis, text)
             add(contact, msg)
@@ -992,6 +1021,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
         override fun serverStatusChanged() = refresh()
 
+        override fun checking(now: Boolean, worked: Boolean) {
+            checking = now
+            refresh()
+        }
+
         override fun problem(message: String) {
             Log.w(TAG, message)
             // without a network every server round fails: the state of the server is in the settings
@@ -1022,6 +1056,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             c.isPersistent, c.viaServer(), c.serverHandle().isNotEmpty(), c.addresses(), c.relay(), m.safetyNumber(c),
             (typingUntil[c.id()] ?: 0) > now, awaySince[c.id()]?.let { now - it > AWAY_MILLIS } == true, m.meetsWithoutAddress(c),
             "c" + c.id() in favourites, m.groups().sharedWith(c), if (link == Link.ONLINE && behind) Link.AWAY else link,
+            c.postedTexts().size, m.leavesLetters(c), m.whyItWaits(c),
         )
     }
 
@@ -1063,7 +1098,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         _state.value = Snapshot(
             rows.sortedWith(compareBy<ChatEntry> { favourites.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenByDescending { it.time }),
             people, groups, lines, offers, votes.filter { it.key !in laterVotes }, m.profileName(), m.profileAvatar(), m.listenPort(),
-            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus(), m.serverAllowed()), m.relay(), m.socksProxy(), m.savedPort(),
+            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus(), m.serverAllowed()), m.relay(), m.socksProxy(), m.savedPort(), checking,
         )
     }
 
