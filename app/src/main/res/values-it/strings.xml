@@ -216,8 +216,6 @@
     <string name="settings_general">Generali</string>
     <string name="settings_reachable">Resta raggiungibile in background</string>
     <string name="settings_reachable_note">Nessun server può svegliare il telefono: ScreepT deve restare collegata da sola. Spento: si chiude 5 minuti dopo che la lasci.</string>
-    <string name="settings_battery">Batteria: lascia lavorare ScreepT…</string>
-    <string name="settings_battery_note">Alcuni telefoni chiudono le app in background per risparmiare. Scegli “non ottimizzata” per ScreepT se i messaggi arrivano in ritardo.</string>
     <string name="settings_notify">Avvisami dei nuovi messaggi</string>
     <string name="settings_preview">Mostra il testo nelle notifiche</string>
     <string name="settings_preview_note">Mai sulla schermata di blocco. Android può conservare la cronologia delle notifiche: spento è più sicuro.</string>
@@ -407,4 +405,21 @@
     <string name="server_works">Il server funziona.</string>
     <string name="server_checking">Controllo il server…</string>
     <string name="advanced_note">Relay, proxy e porta. Quasi nessuno ne ha bisogno.</string>
+    <string name="autosave">Le modifiche si salvano da sole.</string>
+    <string name="care_fine">I messaggi possono arrivare in background.</string>
+    <string name="care_no_notifications">Android non lascia mostrare notifiche a ScreepT.</string>
+    <string name="care_slowed">Android rallenta ScreepT in background: i messaggi possono arrivare molto tardi.</string>
+    <string name="care_restricted">Android non lascia lavorare ScreepT in background: i messaggi arrivano solo quando la apri.</string>
+    <string name="care_allow">Lasciala lavorare in background</string>
+    <string name="care_notifications">Consenti le notifiche</string>
+    <string name="care_page">Apri le impostazioni del telefono</string>
+    <string name="care_password">ScreepT chiede la password a ogni avvio: se il telefono la chiude, non arriva niente finché non la riapri.</string>
+    <string name="care_ask">Per ricevere messaggi ad app chiusa ScreepT deve poter lavorare in background. Dorme quasi sempre e si sveglia un attimo per guardare se c\'è posta.</string>
+    <string name="care_no">Non ora</string>
+    <string name="care_yes">Consenti</string>
+    <string name="gap_text">Il telefono ha chiuso ScreepT, rimasta ferma da %1$s a %2$s: in quel periodo non poteva arrivare nessun messaggio.</string>
+    <string name="gap_what">Cosa fare</string>
+    <string name="gap_ok">Ho capito</string>
+    <string name="gap_help">Alcuni telefoni chiudono le app tolte dalle recenti o poco usate. Nelle impostazioni del telefono, pagina di ScreepT:\n\n• Batteria: “Senza restrizioni”.\n• Xiaomi, Redmi, Poco, Oppo, Realme, Vivo, Huawei, Honor: accendi “Avvio automatico” o “Consenti attività in background”.\n• Samsung: Batteria, aggiungi ScreepT alle “App mai in sospensione”.\n\nNell\'elenco delle app recenti puoi anche bloccare ScreepT, di solito tenendo premuta la sua icona. Dopo “Termina” nessuna app riceve più niente finché non la apri.</string>
+    <string name="care_late">I messaggi arrivano ancora tardi?</string>
 </resources>

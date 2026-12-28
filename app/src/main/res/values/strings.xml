@@ -216,8 +216,6 @@
     <string name="settings_general">General</string>
     <string name="settings_reachable">Stay reachable in the background</string>
     <string name="settings_reachable_note">No server can wake this phone up: ScreepT has to stay connected by itself. Off: it closes 5 minutes after you leave it.</string>
-    <string name="settings_battery">Battery: let ScreepT run freely…</string>
-    <string name="settings_battery_note">Some phones close apps in the background to save battery. Choose “not optimized” for ScreepT if messages arrive late.</string>
     <string name="settings_notify">Notify me of new messages</string>
     <string name="settings_preview">Show the text in notifications</string>
     <string name="settings_preview_note">Never on the lock screen. Android may keep a history of the notifications: off is safer.</string>
@@ -407,4 +405,21 @@
     <string name="server_works">The server works.</string>
     <string name="server_checking">Checking the server…</string>
     <string name="advanced_note">Relay, proxy and port. Most people never need them.</string>
+    <string name="autosave">Changes are saved by themselves.</string>
+    <string name="care_fine">Messages can arrive in the background.</string>
+    <string name="care_no_notifications">Android does not let ScreepT show notifications.</string>
+    <string name="care_slowed">Android slows ScreepT down in the background: messages can arrive very late.</string>
+    <string name="care_restricted">Android does not let ScreepT work in the background: messages arrive only when you open it.</string>
+    <string name="care_allow">Let it work in the background</string>
+    <string name="care_notifications">Allow notifications</string>
+    <string name="care_page">Open the settings of the phone</string>
+    <string name="care_password">ScreepT asks for your password at every start: if the phone closes it, nothing arrives until you open it again.</string>
+    <string name="care_ask">To receive messages with the app closed, ScreepT needs to work in the background. It sleeps nearly all the time and wakes up for a moment to look for messages.</string>
+    <string name="care_no">Not now</string>
+    <string name="care_yes">Allow</string>
+    <string name="gap_text">The phone closed ScreepT and it did not run from %1$s to %2$s: no message could arrive in that time.</string>
+    <string name="gap_what">What to do</string>
+    <string name="gap_ok">Got it</string>
+    <string name="gap_help">Some phones close the apps you swipe away or do not use. In the settings of the phone, page of ScreepT:\n\n• Battery: “Unrestricted”.\n• Xiaomi, Redmi, Poco, Oppo, Realme, Vivo, Huawei, Honor: turn on “Autostart” or “Allow background activity”.\n• Samsung: Battery, add ScreepT to the “Never sleeping apps”.\n\nIn the list of the recent apps you can also lock ScreepT, usually by holding its icon. After “Force stop” no app receives anything until you open it.</string>
+    <string name="care_late">Do messages still arrive late?</string>
 </resources>

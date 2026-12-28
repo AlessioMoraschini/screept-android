@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -19,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import screept.crypter.link.LinkSessionManager
+import screept.crypter.link.server.LinkServerClient
 
 /** For new keys: who copies the memory of the phone can try passwords as long as they like */
 private const val MIN_PASSWORD = 12
@@ -62,9 +63,8 @@ fun DoorScreen(ui: Ui) {
         scope.launch {
             val chars = password.toCharArray()
             try {
+                ui.chat.prefs.keepOpen.on = keep // before: once the chat is open this page, and what it is doing, are gone
                 if (exists) ui.chat.unlock(chars, keep) else ui.chat.create(name, chars, keep)
-                ui.chat.prefs.keepOpen.on = keep
-                ChatService.start(context)
             } catch (e: Exception) {
                 problem = Problems.text(context, e.message ?: e.toString())
             }
@@ -112,6 +112,8 @@ fun ProfileScreen(ui: Ui) {
             if (small != null) picture = small else Toast.makeText(context, R.string.profile_bad, Toast.LENGTH_SHORT).show()
         }
     }
+    var writing by remember { mutableStateOf(false) }
+    Autosave(name to picture, ui.state.myName to ui.state.myAvatar, writing) { (n, p) -> ui.chat.setProfile(n, p) }
     Page(stringResource(R.string.profile), ui::back) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Avatar(name, "me", picture, 88.dp)
@@ -120,9 +122,9 @@ fun ProfileScreen(ui: Ui) {
                 if (picture != null) Secondary(stringResource(R.string.profile_remove)) { picture = null }
             }
         }
-        Field(stringResource(R.string.your_name), name) { name = it.take(40) }
+        Field(stringResource(R.string.your_name), name, Modifier.onFocusChanged { writing = it.hasFocus }) { name = it.take(40) }
         Hint(stringResource(R.string.profile_hint))
-        Primary(stringResource(R.string.save), Modifier.fillMaxWidth()) { ui.chat.setProfile(name, picture); ui.back() }
+        Hint(stringResource(R.string.autosave))
     }
 }
 
@@ -139,6 +141,7 @@ fun SettingsScreen(ui: Ui) {
         Toggle(stringResource(text), note?.let { stringResource(it) }, on) { flag.on = it; changed(it) }
     }
     Page(stringResource(R.string.settings), ui::back) {
+        Hint(stringResource(R.string.autosave))
         Primary(stringResource(R.string.look_title), Modifier.fillMaxWidth(), icon = Icons.Default.Palette) { ui.go(Screen.Appearance) }
         Heading(stringResource(R.string.settings_general))
         Flag(prefs.saveChats, R.string.save_new_chats, R.string.save_new_chats_note)
@@ -155,10 +158,7 @@ fun SettingsScreen(ui: Ui) {
             Battery.BALANCED -> R.string.battery_balanced_note
             Battery.SAVER -> R.string.battery_saver_note
         }))
-        Secondary(stringResource(R.string.settings_battery), Modifier.fillMaxWidth()) {
-            try { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (e: Exception) { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        Hint(stringResource(R.string.settings_battery_note))
+        BackgroundCare(ui)
         HorizontalDivider(color = colors.line)
         Heading(stringResource(R.string.settings_security))
         Secondary(stringResource(R.string.strict), Modifier.fillMaxWidth(), icon = Icons.Default.Shield) { strict = true }
@@ -229,20 +229,27 @@ private fun ServerSettings(ui: Ui) {
     var share by rememberSaveable { mutableStateOf(s.share) }
     var allowed by rememberSaveable { mutableStateOf(s.allowed) }
     val badUser = stringResource(R.string.server_bad_user).takeIf { user.isNotEmpty() && !user.matches(Regex(LinkSessionManager.USERNAME)) }
+    val badUrl = stringResource(R.string.server_bad_url).takeIf { url.isNotBlank() && !LinkServerClient.isValidUrl(url.trim().trimEnd('/')) }
+    var writing by remember { mutableStateOf(false) }
+    // what is wrong is told and stays as it was, the rest is saved
+    Autosave(ServerConfig(if (badUrl == null) url.trim() else s.url, code.trim(), if (badUser == null) user else s.user, share, allowed = allowed),
+        ServerConfig(s.url, s.code, s.user, s.share, allowed = s.allowed), writing) { ui.chat.setServer(it) }
     Heading(stringResource(R.string.server_title))
     Hint(stringResource(R.string.server_hint))
     Toggle(stringResource(R.string.server_auto), null, allowed) { allowed = it }
-    Field(stringResource(R.string.server_url), url, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) { url = it }
+    Column(Modifier.onFocusChanged { writing = it.hasFocus }, Arrangement.spacedBy(12.dp)) {
+    Field(stringResource(R.string.server_url), url, problem = badUrl, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) { url = it }
     if (url.trim().startsWith("http://")) Hint(stringResource(R.string.server_plain))
     Field(stringResource(R.string.server_code), code, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), transformation = PasswordVisualTransformation()) { code = it }
     Field(stringResource(R.string.server_user), user, problem = badUser) { user = it.trim() } // keyboards add a space
+    }
     Toggle(stringResource(R.string.server_share), null, share) { share = it }
     // the engine says "ok" also when it had no reason to call the server
     val used = s.on && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
-    if (s.closed) Text(stringResource(R.string.code_needed), color = colors.amber)
+    if (ui.state.checking) Hint(stringResource(R.string.server_checking))
+    else if (s.closed) Text(stringResource(R.string.code_needed), color = colors.amber)
     else if (s.busy) Hint(stringResource(R.string.server_busy))
     else if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(if (s.status == "ok") stringResource(R.string.server_works) else stringResource(R.string.server_status, s.status))
-    Primary(stringResource(if (ui.state.checking) R.string.server_checking else R.string.save), Modifier.fillMaxWidth(), badUser == null && !ui.state.checking) { ui.chat.setServer(ServerConfig(url, code, user, share, allowed = allowed)) }
 }
 
 @Composable
@@ -256,11 +263,15 @@ private fun NetworkSettings(ui: Ui) {
     val scope = rememberCoroutineScope()
     val only by ui.chat.prefs.onlyProxy.flow.collectAsState()
     val badSocks = wrong.takeIf { (socks.isNotBlank() || only) && !Chat.isAddress(socks) }
+    var writing by remember { mutableStateOf(false) }
+    Autosave(Triple(if (badPort == null) port.toInt() else ui.state.savedPort, if (badRelay == null) relay.trim() else ui.state.relay, if (badSocks == null) socks.trim() else ui.state.socks),
+        Triple(ui.state.savedPort, ui.state.relay, ui.state.socks), writing) { (p, r, s) -> ui.chat.setNetwork(p, r, s) }
     // nobody needs these to chat: they are here for who knows what they are
     var open by rememberSaveable { mutableStateOf(ui.state.relay.isNotEmpty() || ui.state.socks.isNotEmpty() || only) }
     Heading(stringResource(R.string.settings_connection))
-    Toggle(stringResource(R.string.advanced), stringResource(R.string.advanced_note), open) { open = it }
+    Toggle(stringResource(R.string.advanced), stringResource(R.string.advanced_note), open) { open = it; writing = false }
     if (!open) return
+    Column(Modifier.onFocusChanged { writing = it.hasFocus }, Arrangement.spacedBy(12.dp)) {
     Field(stringResource(R.string.settings_relay), relay, problem = badRelay) { relay = it }
     Hint(stringResource(R.string.relay_how))
     Field(stringResource(R.string.settings_socks), socks, problem = badSocks) { socks = it }
@@ -269,6 +280,6 @@ private fun NetworkSettings(ui: Ui) {
         scope.launch { ui.chat.restart() }
     }
     Field(stringResource(R.string.settings_port), port, problem = badPort, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)) { port = it }
+    }
     Hint(stringResource(R.string.settings_ip_note))
-    Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badPort == null && badRelay == null && badSocks == null) { ui.chat.setNetwork(port.toInt(), relay, socks) }
 }

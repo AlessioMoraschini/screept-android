@@ -81,6 +81,10 @@ class Prefs(context: Context) {
     val updateAsked = Flag("update_asked", false)
     /** When it last looked, in seconds */
     val updateChecked = Number("update_checked", 0)
+    /** The question about staying awake in the background was answered */
+    val backgroundAsked = Flag("background_asked", false)
+    /** Until when, in seconds, the times the phone closed the app were read */
+    val gapSeen = Number("gap_seen", 0)
 
     private val batteryFlow = MutableStateFlow(read("battery", Battery.BALANCED))
     val batteryMode get() = batteryFlow

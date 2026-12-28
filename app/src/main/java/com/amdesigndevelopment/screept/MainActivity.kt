@@ -117,7 +117,9 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             app.chat.phase.collect {
-                if (it == Chat.Phase.OPEN && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                if (it != Chat.Phase.OPEN) return@collect
+                ChatService.start(this@MainActivity) // here and not in the page of the password: that one is gone as soon as the chat opens
+                if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
         // Android keeps a picture of the last screen on the disk, for the recent apps: not of this one
@@ -218,6 +220,11 @@ class MainActivity : ComponentActivity() {
             ChatService.start(this)
             app.chat.callEverybody()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        app.background.refresh()
     }
 
     override fun onSaveInstanceState(out: Bundle) {

@@ -7,11 +7,14 @@ class App : Application() {
     lateinit var chat: Chat
         private set
     val updater by lazy { Updater(this) }
+    lateinit var background: Background
+        private set
     @Volatile var visible = false
 
     override fun onCreate() {
         super.onCreate()
         File(cacheDir, Files.SHARED).deleteRecursively() // copies in clear made to open or share a file
         chat = Chat(this, Vault(this), Prefs(this))
+        background = Background(this)
     }
 }

@@ -44,6 +44,7 @@ fun ListScreen(ui: Ui) {
             }
         }
         UpdateBanner(ui)
+        BackgroundBanner(ui)
         GlobalBanners(ui)
         if (s.rows.isEmpty()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp)) {

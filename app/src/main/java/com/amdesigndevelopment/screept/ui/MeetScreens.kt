@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -402,6 +403,13 @@ private fun PersonDetails(ui: Ui, p: Person, delete: () -> Unit) {
     val wrong = stringResource(R.string.bad_address)
     val badAddress = wrong.takeIf { !Chat.split(addresses).all(Chat::isAddress) }
     val badRelay = wrong.takeIf { relay.isNotBlank() && !Chat.isAddress(relay) }
+    var writing by remember { mutableStateOf(false) }
+    val shown = rememberSaveable { addresses }
+    Autosave(Triple(name.trim(), if (badAddress == null) addresses else shown, if (badRelay == null) relay.trim() else p.relay),
+        Triple(if (p.nameCustom) p.name else "", shown, p.relay), writing) { (n, a, r) ->
+        // the addresses learnt meanwhile are not overwritten by the ones read when this page was opened
+        ui.chat.editContact(p.id, n, if (a == shown) p.addresses else Chat.split(a), r)
+    }
     Page(p.name, ui::back) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(p.name, p.id, p.avatar, 72.dp, p.shown)
@@ -414,17 +422,14 @@ private fun PersonDetails(ui: Ui, p: Person, delete: () -> Unit) {
         Routing(ui, p.viaServer) { ui.chat.setViaServer(p.id, it) }
         if (p.viaServer && !p.serverKnown) Hint(stringResource(R.string.route_other_missing))
         Heading(stringResource(R.string.details))
+        Column(Modifier.onFocusChanged { writing = it.hasFocus }, Arrangement.spacedBy(12.dp)) {
         Field(stringResource(R.string.details_name), name) { name = it }
         Advanced {
             Field(stringResource(R.string.details_addresses), addresses, lines = 2, problem = badAddress) { addresses = it }
             Field(stringResource(R.string.details_relay), relay, problem = badRelay) { relay = it }
         }
-        Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badAddress == null && badRelay == null) {
-            // the addresses learnt meanwhile are not overwritten by the ones read when this page was opened
-            val typed = Chat.split(addresses)
-            ui.chat.editContact(p.id, name, if (addresses == p.addresses.joinToString(", ")) p.addresses else typed, relay)
-            ui.back()
         }
+        Hint(stringResource(R.string.autosave))
         Secondary(stringResource(R.string.delete_chat), Modifier.fillMaxWidth(), danger = true, onClick = delete)
     }
     if (forgetting) Ask(null, stringResource(R.string.save_chat_off), stringResource(R.string.delete), true, { forgetting = false }) { ui.chat.setSaved(p.id, false); forgetting = false }

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.3 - 2026-12-28
+
+> Messages arrive with the app closed too.
+
+### Fixed
+- After creating the key or writing the password the part of the app that receives messages in the background was not started: closing ScreepT, nothing arrived until it was opened again. It started only going out and back in.
+
+### New
+- ScreepT asks once, with the window of Android, to work in the background: without it the phone puts off the moments in which it looks for messages.
+- Settings, "Background and battery" says how things are (all right, slowed down, blocked, notifications off) with one button to put them right, and what to do on the phones that close apps by themselves.
+- If the phone closed ScreepT, it says from when to when no message could arrive, and what to do about it.
+
+### Improved
+- Settings, profile and details of a contact are saved by themselves, with no button: when you close the keyboard, change a switch or leave the page. What is written wrong is told and not saved.
+
 ## 0.6.2 - 2026-12-28
 
 > Write to who is away: the message arrives as soon as they open the app.
