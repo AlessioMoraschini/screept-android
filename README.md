@@ -48,7 +48,7 @@ the first time. On the PC, write the relay in the details of the contact. Invite
 
 ## Build
 
-JDK 17 and the Android SDK (platform 36). The chat engine is not copied here: it is the `ScreepT_Crypter` module of ScreepT, as a submodule pinned to a release. Until ScreepT 0.9.131 is out, its newer `link` package is in `engine/src`.
+JDK 17 and the Android SDK (platform 36). The chat engine is not copied here: it is the `ScreepT_Crypter` module of ScreepT, as a submodule pinned to a release.
 
 ```
 git clone --recurse-submodules https://github.com/AlessioMoraschini/screept-android
