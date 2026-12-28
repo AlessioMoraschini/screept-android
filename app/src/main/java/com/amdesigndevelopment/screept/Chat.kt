@@ -90,6 +90,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     val state: StateFlow<Snapshot> = _state.asStateFlow()
     private val _requests = MutableStateFlow<List<Request>>(emptyList())
     val requests = _requests.asStateFlow()
+    private val _named = MutableStateFlow<List<Named>>(emptyList())
+    val named = _named.asStateFlow()
+    private val waitingNamed = java.util.concurrent.ConcurrentHashMap<String, LinkSessionManager.NamedInvite>()
     /** Short words for the user, already in their language */
     val notes = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val transport get() = network.transport
@@ -209,6 +212,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         openInvites.clear(); resyncs.clear(); saveChoice.clear()
         Files.forget(context)
         _requests.value = emptyList()
+        _named.value = emptyList()
+        waitingNamed.clear()
         _phase.value = Phase.CLOSED
         _state.value = Snapshot()
     }
@@ -610,18 +615,52 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         return synchronized(lock) { m.contacts().all { c -> chats[c.id()].orEmpty().let { l -> (c.isPersistent || l.isEmpty()) && l.none { it.file?.done != null } } } }
     }
 
-    suspend fun invite(groupId: String?, viaRelay: Boolean, address: String, minutes: Int, again: String? = null): Invite = withContext(Dispatchers.IO) {
+    suspend fun invite(groupId: String?, viaRelay: Boolean, address: String, minutes: Int, again: String? = null, byServer: Boolean = false): Invite = withContext(Dispatchers.IO) {
         val m = manager ?: throw IOException("Closed")
         val hints = split(address)
         // an invite lists the addresses of this phone, unless it goes through a relay
         if (prefs.onlyProxy.on && !(viaRelay && m.relay().isNotEmpty())) throw IOException(context.getString(R.string.only_proxy_invite))
-        val made = if (groupId == null) m.createInvite(viaRelay, hints, minutes).let {
+        val made = if (groupId == null) m.createInvite(viaRelay, hints, minutes, byServer).let {
             if (again != null) resyncs[again] = it
             Invite(it.toText(), it, null)
         }
-        else m.groups().invite(groupId, viaRelay, hints, minutes).let { Invite(it.toText(), LinkInvite.parse(it.linkInvite()), groupId) }
+        else m.groups().invite(groupId, viaRelay, hints, minutes, byServer).let { Invite(it.toText(), LinkInvite.parse(it.linkInvite()), groupId) }
         openInvites += made.link
         made
+    }
+
+    /** Sends an invite to who has that user name on the server: there is nothing to share */
+    suspend fun inviteByName(name: String, minutes: Int): Invite = withContext(Dispatchers.IO) {
+        val m = manager ?: throw IOException("Closed")
+        // it carries the addresses of this phone too, readable only by who receives it
+        if (prefs.onlyProxy.on) throw IOException(context.getString(R.string.only_proxy_invite))
+        val link = m.inviteByName(name, minutes)
+        openInvites += link
+        Invite(link.toText(), link, null)
+    }
+
+    /** What the server answers to an invite that waits: null when all is well */
+    fun serverProblem(invite: Invite): String? = manager?.serverProblem(invite.link)
+
+    fun needsCode(invite: Invite): Boolean = manager?.serverNeedsCode(invite.link) == true
+
+    fun setServerCode(code: String) = act { m ->
+        m.setServerCode(code)
+        say(R.string.saved)
+    }
+
+    fun decline(n: Named) {
+        _named.update { all -> all - n }
+        waitingNamed.remove(n.id)?.let { manager?.declineNamed(it) }
+    }
+
+    /** @return the key of the chat to open; when it fails the invite stays, to try again */
+    suspend fun accept(n: Named): String = withContext(Dispatchers.IO) {
+        val invite = waitingNamed[n.id] ?: throw IOException("The invite has expired")
+        val key = "c" + (manager ?: throw IOException("Closed")).acceptNamed(invite).id()
+        waitingNamed.remove(n.id)
+        _named.update { all -> all - n }
+        key
     }
 
     enum class InviteState { WAITING, USED, EXPIRED }
@@ -647,10 +686,13 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** The contact who made this invite, when we already have them: using it continues the same chat */
     fun alreadyKnown(text: String): String? = whoInvites(text)?.let { id -> manager?.let { contact(it, id) } }?.name()
 
+    /** How the chat with who made this invite goes on: null when it is a new one */
+    fun knownViaServer(text: String): Boolean? = whoInvites(text)?.let { id -> manager?.let { contact(it, id) } }?.viaServer()
+
     fun isVerified(id: String) = manager?.let { contact(it, id) }?.isVerified ?: true
 
     suspend fun joinGroup(text: String, myName: String, past: Boolean): String = withContext(Dispatchers.IO) {
-        "g" + (manager ?: throw IOException("Closed")).groups().join(text, myName, past).groupIdHex
+        "g" + (manager ?: throw IOException("Closed")).groups().let { it.join(text, myName, past, state.value.server.on).groupIdHex }
     }
 
     /** Somebody's request to enter a group that came as text: the code must be compared before saying yes */
@@ -728,6 +770,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     }
 
     fun setServer(config: ServerConfig) = act { m ->
+        m.setServerAllowed(config.allowed)
         if (!m.saveServerSettings(config.url, config.code, config.user, config.share)) return@act say(R.string.server_bad_url)
         val answer = m.serverCheck()
         if (answer == "ok") say(R.string.saved) else say(R.string.server_check_failed, answer)
@@ -877,7 +920,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             // somebody else used the invite made for a contact of ours
             val instead = resyncs.entries.firstOrNull { (id, link) -> id != request.contactId() && m?.isPending(link) == false && !link.isExpired(System.currentTimeMillis() / 1000) }
                 ?.also { resyncs.remove(it.key) }?.let { e -> m?.contacts()?.firstOrNull { it.id() == e.key }?.name() }
-            val r = Request(request.contactId(), request.safetyNumber(), System.currentTimeMillis() + REQUEST_MILLIS, instead)
+            val r = Request(request.contactId(), request.safetyNumber(), System.currentTimeMillis() + REQUEST_MILLIS, instead, request.invitedName())
             waitingRequests[r.id] = request
             _requests.update { all -> all.filter { it.id != r.id } + r }
             if (!visible) notifier.request()
@@ -886,6 +929,13 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 _requests.update { all -> all.filter { it != r } }
                 if (waitingRequests.remove(r.id, request)) notifier.cancel(REQUEST_KEY)
             }
+        }
+
+        override fun namedInvite(invite: LinkSessionManager.NamedInvite) {
+            val n = Named(invite.contactId(), invite.username(), invite.name())
+            waitingNamed[n.id] = invite
+            _named.update { all -> all.filter { it.id != n.id } + n }
+            if (!visible) notifier.request()
         }
 
         override fun notice(contact: LinkContact, code: String) {
@@ -1000,7 +1050,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         _state.value = Snapshot(
             rows.sortedWith(compareBy<ChatEntry> { favourites.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenByDescending { it.time }),
             people, groups, lines, offers, votes.filter { it.key !in laterVotes }, m.profileName(), m.profileAvatar(), m.listenPort(),
-            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus()), m.relay(), m.socksProxy(), m.savedPort(),
+            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus(), m.serverAllowed()), m.relay(), m.socksProxy(), m.savedPort(),
         )
     }
 

@@ -16,6 +16,7 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.random.Random
+import screept.crypter.link.server.ServerException
 
 class PartsTest {
 
@@ -97,6 +98,12 @@ class PartsTest {
         assertEquals(R.string.join_not_recognized, Problems.joinReason(failed(EOFException()), false, home, Transport.LAN))
         assertNull(Problems.joinReason(silent, true, home, Transport.LAN))
         assertNull(Problems.joinReason(IOException("The invite has expired"), false, home, Transport.LAN))
+    }
+
+    @Test
+    fun whatTheServerRefusesIsSaid() {
+        assertEquals(R.string.code_needed, Problems.serverReason(IOException("x", ServerException(401, "access_code", "A valid access code is needed"))))
+        assertNull(Problems.serverReason(IOException("Could not connect to the inviter")))
     }
 
     private fun strings(folder: String): Map<String, String> {

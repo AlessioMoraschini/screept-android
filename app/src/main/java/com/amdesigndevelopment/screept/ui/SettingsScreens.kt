@@ -31,6 +31,7 @@ import com.amdesigndevelopment.screept.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import screept.crypter.link.LinkSessionManager
 
 /** For new keys: who copies the memory of the phone can try passwords as long as they like */
 private const val MIN_PASSWORD = 12
@@ -226,18 +227,20 @@ private fun ServerSettings(ui: Ui) {
     var code by rememberSaveable { mutableStateOf(s.code) }
     var user by rememberSaveable { mutableStateOf(s.user) }
     var share by rememberSaveable { mutableStateOf(s.share) }
-    val badUser = stringResource(R.string.server_bad_user).takeIf { user.isNotEmpty() && !user.matches(Regex("[a-z0-9][a-z0-9._-]{2,23}")) }
+    var allowed by rememberSaveable { mutableStateOf(s.allowed) }
+    val badUser = stringResource(R.string.server_bad_user).takeIf { user.isNotEmpty() && !user.matches(Regex(LinkSessionManager.USERNAME)) }
     Heading(stringResource(R.string.server_title))
     Hint(stringResource(R.string.server_hint))
+    Toggle(stringResource(R.string.server_auto), null, allowed) { allowed = it }
     Field(stringResource(R.string.server_url), url, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) { url = it }
     if (url.trim().startsWith("http://")) Hint(stringResource(R.string.server_plain))
     Field(stringResource(R.string.server_code), code, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), transformation = PasswordVisualTransformation()) { code = it }
-    Field(stringResource(R.string.server_user), user, problem = badUser) { user = it.trim().lowercase(java.util.Locale.ROOT) } // keyboards add a capital letter and a space
+    Field(stringResource(R.string.server_user), user, problem = badUser) { user = it.trim() } // keyboards add a space
     Toggle(stringResource(R.string.server_share), null, share) { share = it }
     // the engine says "ok" also when it had no reason to call the server
-    val used = s.url.isNotEmpty() && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
+    val used = s.on && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
     if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(stringResource(R.string.server_status, s.status))
-    Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badUser == null) { ui.chat.setServer(ServerConfig(url, code, user, share)) }
+    Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badUser == null) { ui.chat.setServer(ServerConfig(url, code, user, share, allowed = allowed)) }
 }
 
 @Composable

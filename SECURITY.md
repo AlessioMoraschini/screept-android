@@ -13,7 +13,7 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 |---|---|
 | Who records the traffic | End-to-end encryption with a hybrid post-quantum exchange, new keys for every session, padded frames |
 | Somebody in the middle | The invite carries the fingerprint of the key; the safety number is compared by voice |
-| A server that is attacked or ordered to talk | There is none by default: no account, no phone number, no push service |
+| A server that is attacked or ordered to talk | No account, no phone number, no push service. The SCPT Link Server is used only when the direct way fails: it carries encrypted data and sees who meets whom, when, and network addresses. It can be switched off |
 | Who finds the phone locked | Files sealed with a key protected by the password; no text in notifications by default; replying needs the phone unlocked |
 | Who looks at the screen or at the recent apps | Screenshots blocked by default; Android is asked not to keep a picture of the last screen (13+) |
 | Metadata in photos | Place, date, camera, thumbnails and original name removed before sending, by default |

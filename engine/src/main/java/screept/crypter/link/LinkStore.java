@@ -1,0 +1,329 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package screept.crypter.link;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Properties;
+
+import screept.crypter.engine.CryptoException;
+import screept.crypter.engine.Identity;
+import screept.crypter.engine.SecureLink;
+
+/**
+ * The contacts and settings of the chat in one file, sealed (ChaCha20-Poly1305) with a key derived from the user's private
+ * key: the continuity keys inside are what authenticates the next sessions, so they never sit in clear on the disk. The
+ * file is written whole to a temporary name and moved over the old one.
+ */
+final class LinkStore {
+
+	/** Messages kept for one offline contact */
+	static final int MAX_QUEUED = 200;
+
+	/** What the file holds. */
+	static final class State {
+		final List<LinkContact> contacts = new ArrayList<LinkContact>();
+		int listenPort = LinkSessionManager.DEFAULT_PORT;
+		String relay = "";
+		String socksProxy = "";
+		boolean upnp;
+		/** How the user presents himself to the contacts, and the small picture (may be null). */
+		String profileName = "";
+		byte[] profileAvatar;
+		boolean notify = true;
+		boolean alwaysOnTop;
+		/** The chats kept on top of the list, in this order: "c" + contact id or "g" + group id */
+		final List<String> favourites = new ArrayList<String>();
+		/** The addresses of this PC last time: in its network, and the public one when somebody told us. */
+		String ownLocal = "";
+		String ownPublic = "";
+		/** SCPT Link Server: base URL (empty = off), access code, the public user name wanted, whether contacts may learn our address. */
+		String serverUrl = screept.crypter.link.server.LinkServerClient.DEFAULT_URL;
+		/** The user does not want any server, not even when the direct way fails; the address stays written */
+		boolean serverOff;
+		String serverCode = "";
+		String serverUsername = "";
+		boolean serverShare = true;
+		/** ECDSA key that signs for the server (ServerIdentity.toBytes), or null until the server is first used. */
+		byte[] serverKey;
+	}
+
+	private final File file;
+	private final byte[] key;
+
+	LinkStore(File file, Identity me) {
+		this.file = file;
+		this.key = SecureLink.storageKey(me);
+	}
+
+	State load() throws IOException, CryptoException {
+		State state = new State();
+		if (!file.isFile()) {
+			return state;
+		}
+		byte[] plain = SecureLink.openLocal(key, Files.readAllBytes(file.toPath()));
+		Properties p = new Properties();
+		p.load(new ByteArrayInputStream(plain));
+		state.listenPort = intOf(p.getProperty("listenPort"), LinkSessionManager.DEFAULT_PORT);
+		state.relay = p.getProperty("relay", "");
+		state.socksProxy = p.getProperty("socks", "");
+		state.upnp = "true".equals(p.getProperty("upnp"));
+		state.profileName = p.getProperty("profileName", "");
+		state.notify = !"false".equals(p.getProperty("notify"));
+		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
+		for (int f = 0; f < LinkSessionManager.MAX_FAVOURITES && p.getProperty("favourite" + f) != null; f++) {
+			state.favourites.add(p.getProperty("favourite" + f));
+		}
+		state.serverUrl = p.getProperty("serverUrl", screept.crypter.link.server.LinkServerClient.DEFAULT_URL);
+		state.serverOff = "true".equals(p.getProperty("serverOff"));
+		state.serverCode = p.getProperty("serverCode", "");
+		state.serverUsername = p.getProperty("serverUser", "");
+		state.serverShare = !"false".equals(p.getProperty("serverShare"));
+		state.serverKey = b64(p.getProperty("serverKey"));
+		state.ownLocal = p.getProperty("ownLocal", "");
+		state.ownPublic = p.getProperty("ownPublic", "");
+		state.profileAvatar = readAvatar("me");
+		int count = intOf(p.getProperty("contacts"), 0);
+		for (int i = 0; i < count; i++) {
+			String c = "c" + i + ".";
+			String peer = p.getProperty(c + "static");
+			if (peer == null) {
+				continue;
+			}
+			LinkContact contact = new LinkContact(p.getProperty(c + "name", "?"), b64(peer), b64(p.getProperty(c + "latest")));
+			contact.previousKey = b64(p.getProperty(c + "previous"));
+			contact.setAddresses(split(p.getProperty(c + "addresses", "")));
+			contact.setRelay(p.getProperty(c + "relay", ""));
+			contact.setVerified("true".equals(p.getProperty(c + "verified")));
+			contact.setPersistent("true".equals(p.getProperty(c + "persist")));
+			contact.setNameCustom(!"false".equals(p.getProperty(c + "nameCustom")));
+			contact.setAvatar(readAvatar(contact.id()));
+			contact.setAnnouncedName(p.getProperty(c + "announced", ""));
+			contact.setServerHandle(p.getProperty(c + "handle", ""));
+			contact.setViaServer("true".equals(p.getProperty(c + "viaserver")));
+			contact.seenAt(longOf(p.getProperty(c + "seen")));
+			contact.setUnread(intOf(p.getProperty(c + "unread"), 0));
+			byte[] rxTag = b64(p.getProperty(c + "rxTag"));
+			if (rxTag != null && rxTag.length == 8) {
+				contact.rxTag = rxTag;
+				contact.rxCount = intOf(p.getProperty(c + "rxCount"), 0);
+			}
+			contact.doubtTag = b64(p.getProperty(c + "doubtTag"));
+			for (int d = 0; contact.doubtTag != null; d++) {
+				String text = p.getProperty(c + "doubt" + d);
+				if (text == null) {
+					break;
+				}
+				contact.doubt.add(new LinkContact.Sent(text, intOf(p.getProperty(c + "doubt" + d + "n"), Integer.MAX_VALUE)));
+			}
+			for (int q = 0; q < MAX_QUEUED; q++) {
+				String waiting = p.getProperty(c + "queue" + q);
+				if (waiting == null) {
+					break;
+				}
+				contact.queue.add(waiting);
+			}
+			state.contacts.add(contact);
+		}
+		return state;
+	}
+
+	void save(State state) throws IOException, CryptoException {
+		Properties p = new Properties();
+		p.setProperty("listenPort", String.valueOf(state.listenPort));
+		p.setProperty("relay", state.relay);
+		p.setProperty("socks", state.socksProxy);
+		p.setProperty("upnp", String.valueOf(state.upnp));
+		p.setProperty("profileName", state.profileName);
+		p.setProperty("notify", String.valueOf(state.notify));
+		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
+		for (int f = 0; f < state.favourites.size(); f++) {
+			p.setProperty("favourite" + f, state.favourites.get(f));
+		}
+		p.setProperty("ownLocal", state.ownLocal);
+		p.setProperty("ownPublic", state.ownPublic);
+		p.setProperty("serverUrl", state.serverUrl);
+		p.setProperty("serverOff", String.valueOf(state.serverOff));
+		p.setProperty("serverCode", state.serverCode);
+		p.setProperty("serverUser", state.serverUsername);
+		p.setProperty("serverShare", String.valueOf(state.serverShare));
+		if (state.serverKey != null) {
+			p.setProperty("serverKey", b64(state.serverKey));
+		}
+		p.setProperty("contacts", String.valueOf(state.contacts.size()));
+		int i = 0;
+		for (LinkContact contact : state.contacts) {
+			String c = "c" + i++ + ".";
+			p.setProperty(c + "name", contact.name());
+			p.setProperty(c + "static", b64(contact.peerStatic()));
+			p.setProperty(c + "addresses", join(contact.addresses()));
+			p.setProperty(c + "relay", contact.relay());
+			p.setProperty(c + "verified", String.valueOf(contact.isVerified()));
+			p.setProperty(c + "persist", String.valueOf(contact.isPersistent()));
+			p.setProperty(c + "nameCustom", String.valueOf(contact.isNameCustom()));
+			p.setProperty(c + "announced", contact.announcedName());
+			p.setProperty(c + "handle", contact.serverHandle());
+			p.setProperty(c + "viaserver", String.valueOf(contact.viaServer()));
+			p.setProperty(c + "seen", String.valueOf(contact.lastSeen()));
+			p.setProperty(c + "unread", String.valueOf(contact.unread()));
+			p.setProperty(c + "rxTag", b64(contact.rxTag));
+			p.setProperty(c + "rxCount", String.valueOf(contact.rxCount));
+			List<String> waiting;
+			synchronized (contact.queue) {
+				waiting = new ArrayList<String>(contact.queue);
+				if (contact.doubtTag != null) {
+					p.setProperty(c + "doubtTag", b64(contact.doubtTag));
+				}
+				int d = 0;
+				for (LinkContact.Sent sent : contact.doubt) {
+					p.setProperty(c + "doubt" + d, sent.text);
+					p.setProperty(c + "doubt" + d++ + "n", String.valueOf(sent.last));
+				}
+			}
+			for (int q = 0; q < waiting.size() && q < MAX_QUEUED; q++) {
+				p.setProperty(c + "queue" + q, waiting.get(q));
+			}
+			byte[] latest = contact.latestKeyCopy();
+			if (latest != null) {
+				p.setProperty(c + "latest", b64(latest));
+			}
+			byte[] previous = contact.previousKeyCopy();
+			if (previous != null) {
+				p.setProperty(c + "previous", b64(previous));
+			}
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		p.store(out, null);
+		File dir = file.getAbsoluteFile().getParentFile();
+		if (!dir.isDirectory() && !dir.mkdirs()) {
+			throw new IOException("Cannot create " + dir);
+		}
+		File tmp = new File(dir, file.getName() + ".tmp");
+		Files.write(tmp.toPath(), SecureLink.sealLocal(key, out.toByteArray()));
+		Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		syncAvatars(state);
+	}
+
+	// The pictures are kept apart (up to 1 MB each), sealed like the state, and written only when they change.
+	private final java.util.Map<String, Integer> written = new java.util.HashMap<String, Integer>();
+
+	private File avatarFile(String id) {
+		return new File(file.getAbsoluteFile().getParentFile(), file.getName() + ".avatar." + id);
+	}
+
+	private byte[] readAvatar(String id) {
+		File f = avatarFile(id);
+		if (!f.isFile()) {
+			return null;
+		}
+		try {
+			byte[] pic = SecureLink.openLocal(key, Files.readAllBytes(f.toPath()));
+			written.put(id, java.util.Arrays.hashCode(pic));
+			return pic;
+		} catch (IOException | CryptoException e) {
+			return null; // a picture is not worth failing the unlock
+		}
+	}
+
+	private void syncAvatars(State state) throws IOException, CryptoException {
+		java.util.Set<String> keep = new java.util.HashSet<String>();
+		keep.add("me");
+		writeAvatar("me", state.profileAvatar);
+		for (LinkContact contact : state.contacts) {
+			keep.add(contact.id());
+			writeAvatar(contact.id(), contact.avatar());
+		}
+		File[] all = file.getAbsoluteFile().getParentFile().listFiles();
+		String prefix = file.getName() + ".avatar.";
+		for (File f : all == null ? new File[0] : all) {
+			if (f.getName().startsWith(prefix) && !keep.contains(f.getName().substring(prefix.length()))) {
+				f.delete();
+				written.remove(f.getName().substring(prefix.length()));
+			}
+		}
+	}
+
+	private void writeAvatar(String id, byte[] pic) throws IOException, CryptoException {
+		Integer last = written.get(id);
+		if (pic == null) {
+			if (last != null || avatarFile(id).isFile()) {
+				avatarFile(id).delete();
+				written.remove(id);
+			}
+			return;
+		}
+		int now = java.util.Arrays.hashCode(pic);
+		if (last != null && last == now) {
+			return;
+		}
+		File tmp = new File(avatarFile(id).getPath() + ".tmp");
+		Files.write(tmp.toPath(), SecureLink.sealLocal(key, pic));
+		Files.move(tmp.toPath(), avatarFile(id).toPath(), StandardCopyOption.REPLACE_EXISTING);
+		written.put(id, now);
+	}
+
+	private static int intOf(String s, int fallback) {
+		try {
+			return s == null ? fallback : Integer.parseInt(s.trim());
+		} catch (NumberFormatException e) {
+			return fallback;
+		}
+	}
+
+	private static long longOf(String s) {
+		try {
+			return s == null ? 0 : Long.parseLong(s.trim());
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private static String b64(byte[] b) {
+		return Base64.getEncoder().encodeToString(b);
+	}
+
+	private static byte[] b64(String s) {
+		return s == null || s.isEmpty() ? null : Base64.getDecoder().decode(s);
+	}
+
+	private static String join(List<String> list) {
+		StringBuilder sb = new StringBuilder();
+		for (String s : list) {
+			sb.append(sb.length() == 0 ? "" : ",").append(s);
+		}
+		return sb.toString();
+	}
+
+	private static List<String> split(String s) {
+		List<String> out = new ArrayList<String>();
+		for (String part : s.split(",")) {
+			if (!part.trim().isEmpty()) {
+				out.add(part.trim());
+			}
+		}
+		return out;
+	}
+}

@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
     private fun Root() {
         val phase by app.chat.phase.collectAsState()
         val requests by app.chat.requests.collectAsState()
+        val named by app.chat.named.collectAsState()
         Box(Modifier.fillMaxSize().background(colors.panel)) {
             if (locked) return@Box
             val accepted by app.chat.prefs.betaAccepted.flow.collectAsState()
@@ -166,7 +167,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Appearance -> AppearanceScreen(ui)
                 }
             }
-            requests.firstOrNull()?.let { RequestDialog(ui, it) }
+            requests.firstOrNull()?.let { RequestDialog(ui, it) } ?: named.firstOrNull()?.let { NamedDialog(ui, it) }
         }
     }
 

@@ -132,7 +132,7 @@
     <string name="route_switch">Anche tramite il SCPT Link Server</string>
     <string name="route_off">Solo diretto: funziona sulla stessa Wi-Fi, o se l\'altro è raggiungibile da internet (porta aperta, UPnP) o tramite un relay. Nessun altro partecipa.</string>
     <string name="route_on">Vi trovate anche con i dati mobili. Deve attivarlo anche l\'altro lato, nei dettagli di questa chat. Il server non può leggere nulla, ma sa che le vostre due chiavi si parlano e quando siete online.</string>
-    <string name="route_no_server">Nessun server impostato: vedi Impostazioni, Connessione.</string>
+    <string name="route_no_server">Il server è spento o non impostato: vedi Impostazioni, Connessione.</string>
     <string name="route_other_missing">L\'altro lato non l\'ha ancora attivato.</string>
     <string name="request_title">Nuovo contatto</string>
     <string name="request_text">Qualcuno ha usato il tuo invito. Prima di accettare, confronta questo numero con il suo, a voce o di persona:</string>
@@ -232,11 +232,11 @@
     <string name="bad_port">La porta deve essere tra 1024 e 65535</string>
     <string name="bad_address">Scrivilo come host:porta</string>
     <string name="server_title">SCPT Link Server (facoltativo)</string>
-    <string name="server_hint">Permette a due persone di incontrarsi quando nessuna è raggiungibile direttamente: su un telefono, quasi sempre quando sei fuori con i dati mobili. Porta solo dati cifrati. Non gli viene inviato niente finché non lo attivi per una chat o scegli un nome utente pubblico.</string>
+    <string name="server_hint">Prima vi collegate sempre direttamente. Quando non riesce (quasi sempre con i dati mobili) la chat passa da sola da questo server. Porta solo dati cifrati: vede chi è online, il nome utente, chi parla con chi, quando, e l\'indirizzo di rete; mai i messaggi. Spegnilo qui per non usarlo mai.</string>
     <string name="server_url">Indirizzo (vuoto = nessun server)</string>
     <string name="server_code">Codice di accesso, se il server lo richiede</string>
     <string name="server_user">Nome utente pubblico, facoltativo</string>
-    <string name="server_bad_user">3-24 caratteri: minuscole a-z, 0-9, . _ -</string>
+    <string name="server_bad_user">3-24 caratteri: lettere a-z anche maiuscole, 0-9, . _ -</string>
     <string name="server_share">Fai trovare il mio indirizzo ai contatti tramite il server</string>
     <string name="server_bad_url">L\'indirizzo del server deve iniziare con http:// o https://</string>
     <string name="server_check_failed">Il server ha risposto: %1$s</string>
@@ -373,4 +373,21 @@
     <string name="update_error">Non aggiornata: %1$s</string>
     <string name="update_bad">il file non è una ScreepT più nuova con la stessa firma, è stato scartato</string>
     <string name="update_failed">Android ha rifiutato l\'installazione (%1$d)</string>
+    <string name="invite_by_server">Funziona anche fuori casa (SCPT Link Server)</string>
+    <string name="invite_server_info">Questo invito funziona da ovunque, anche con i dati mobili: prima provate a collegarvi direttamente, poi tramite il SCPT Link Server. Il server vede che i vostri due dispositivi si incontrano, e i loro indirizzi mentre lo fanno; mai quello che scrivete.</string>
+    <string name="invite_server_problem">Fuori casa questo invito ora non funziona, sulla stessa Wi-Fi sì. Il server dice: %1$s</string>
+    <string name="invite_name">Oppure il nome utente di chi inviti</string>
+    <string name="invite_name_go">Invita per nome</string>
+    <string name="invite_name_sent">Invito mandato a %1$s: arriva entro un minuto, se ha la chat aperta. Lascia attiva la tua.</string>
+    <string name="name_unknown">Su questo server non c\'è nessuno che si chiama “%1$s”. Deve scrivere quel nome utente nelle sue impostazioni, Connessione, e tenere aperta la chat.</string>
+    <string name="name_missing">Per invitare per nome serve un nome utente anche a te: scrivilo in Impostazioni, Connessione.</string>
+    <string name="name_own">Questo è il tuo nome utente.</string>
+    <string name="name_old_server">Questo server è troppo vecchio per gli inviti per nome (serve la versione 0.1.3 o successiva). Il codice e il testo funzionano lo stesso.</string>
+    <string name="code_needed">Il server chiede il suo codice di accesso: scrivilo qui per funzionare anche fuori casa.</string>
+    <string name="named_title">Un invito per te</string>
+    <string name="named_text">%1$s ti invita a una chat, tramite il SCPT Link Server. Dopo aver accettato, confrontate il numero di sicurezza.</string>
+    <string name="join_other_server">L\'invito usa un altro server: dovete avere entrambi lo stesso indirizzo nelle impostazioni del server.</string>
+    <string name="join_server_problem">Il server non risponde. Controlla la rete e l\'indirizzo in Impostazioni, Connessione.</string>
+    <string name="join_nobody_at_server">Il server funziona, ma chi ti ha invitato non c\'è.\n1. La sua chat deve essere aperta, con la rete attiva.\n2. L\'invito può essere già usato o scaduto: chiedine uno nuovo.</string>
+    <string name="server_auto">Usalo da solo quando il collegamento diretto non riesce</string>
 </resources>

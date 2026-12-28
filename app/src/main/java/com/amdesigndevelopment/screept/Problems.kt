@@ -3,6 +3,9 @@ package com.amdesigndevelopment.screept
 import android.content.Context
 import screept.crypter.group.GroupNode
 import screept.crypter.link.LinkInvite
+import screept.crypter.link.LinkSessionManager
+import screept.crypter.link.LinkTrouble
+import screept.crypter.link.server.ServerException
 import java.io.IOException
 import java.net.ConnectException
 
@@ -34,8 +37,30 @@ object Problems {
     fun text(context: Context, message: String): String =
         known.firstOrNull { message.contains(it.first) }?.let { context.getString(it.second) } ?: message
 
+    /** What the server said to an invite by name, in words */
+    fun named(context: Context, e: Exception, name: String): String = when ((e as? ServerException)?.code()) {
+        "unknown_user" -> context.getString(R.string.name_unknown, name)
+        "no_name" -> context.getString(R.string.name_missing)
+        "own_name" -> context.getString(R.string.name_own)
+        "old_server" -> context.getString(R.string.name_old_server)
+        "access_code" -> context.getString(R.string.code_needed)
+        else -> text(context, e.message ?: e.toString())
+    }
+
+    /** The meeting at the server failed: only it can say why */
+    internal fun serverReason(e: Exception): Int? {
+        if (LinkSessionManager.isCodeNeeded(e)) return R.string.code_needed
+        return when ((e as? LinkTrouble.JoinException)?.trouble()) {
+            LinkTrouble.OTHER_SERVER -> R.string.join_other_server
+            LinkTrouble.SERVER_PROBLEM -> R.string.join_server_problem
+            LinkTrouble.NOBODY_AT_SERVER -> R.string.join_nobody_at_server
+            else -> null
+        }
+    }
+
     /** Why an invite could not be used and what to do about it, in words; null when all that is known is the message */
     fun join(context: Context, e: Exception, invite: String, transport: Transport): String? {
+        serverReason(e)?.let { return context.getString(it) }
         val parsed = try { LinkInvite.parse(invite.trim()) } catch (_: Exception) { return null }
         return joinReason(e, parsed.isBehindNat, parsed.hints(), transport)?.let { context.getString(it, context.getString(R.string.route_switch)) }
     }

@@ -64,7 +64,10 @@ data class ChatEntry(
 data class Offer(val key: String, val groupId: String, val groupName: String, val who: String, val via: String?, val wantsPast: Boolean, val code: String)
 
 /** [instead]: the contact the invite was made for, who has another key than who used it */
-data class Request(val id: String, val safety: String, val until: Long, val instead: String? = null)
+data class Request(val id: String, val safety: String, val until: Long, val instead: String? = null, val name: String = "")
+
+/** Somebody who found us by our user name on the server and invites us */
+data class Named(val id: String, val user: String, val name: String)
 
 /** Everything the screens show, made anew at every change: the screens never touch the engine */
 data class Snapshot(
@@ -83,4 +86,7 @@ data class Snapshot(
     val savedPort: Int = 0,
 )
 
-data class ServerConfig(val url: String = "", val code: String = "", val user: String = "", val share: Boolean = true, val status: String = "")
+data class ServerConfig(val url: String = "", val code: String = "", val user: String = "", val share: Boolean = true, val status: String = "", val allowed: Boolean = true) {
+    /** New chats and invites use it by themselves when the direct way fails */
+    val on get() = allowed && url.isNotEmpty()
+}

@@ -37,9 +37,9 @@ Themes, colours and backgrounds. English and Italian.
 |---|---|
 | Same Wi-Fi as the other side | Everything, directly |
 | Mobile data, and the other side can be reached from the internet (open port, UPnP) | Everything: the phone is the one that calls |
-| Mobile data, and the other side is behind a router | Only through a relay, or a SCPT Link Server turned on for that chat on both sides |
+| Mobile data, and the other side is behind a router | Through the SCPT Link Server, by itself (new chats; the older ones as they were set), or through a relay |
 
-Operators do not let anybody call a phone on mobile data, so invites are better made on the PC.
+Operators do not let anybody call a phone on mobile data: there the server or a relay is needed. The server can be switched off in Settings, Connection.
 To receive messages while closed the app keeps a connection and a permanent notification: there is no push service, so nobody else
 learns when you are written to, but it uses some battery: the settings have three modes, and can turn it off.
 
@@ -48,7 +48,7 @@ the first time. On the PC, write the relay in the details of the contact. Invite
 
 ## Build
 
-JDK 17 and the Android SDK (platform 36). The chat engine is not copied here: it is the `ScreepT_Crypter` module of ScreepT, as a submodule pinned to a release.
+JDK 17 and the Android SDK (platform 36). The chat engine is not copied here: it is the `ScreepT_Crypter` module of ScreepT, as a submodule pinned to a release. Until ScreepT 0.9.131 is out, its newer `link` package is in `engine/src`.
 
 ```
 git clone --recurse-submodules https://github.com/AlessioMoraschini/screept-android
@@ -68,7 +68,7 @@ La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata
 non usarla per nulla di critico. È fornita "così com'è", senza garanzie, a tuo rischio. Tutto il codice è aperto: [l'app](https://github.com/AlessioMoraschini/screept-android) e [il motore che cifra](https://github.com/AlessioMoraschini/ScreepT_Repository/tree/master/ScreepT_Crypter).
 Per iniziare: sul PC "Invita qualcuno", sul telefono (stessa Wi-Fi) "Ho un invito" e inquadra il QR, poi confrontate il numero di sicurezza.
 Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Dalla 0.3.0 può farlo da sola, se lo attivi in Impostazioni, Aggiornamenti. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
-Fuori casa, con i dati mobili, serve che il PC sia raggiungibile da internet, oppure un relay o il SCPT Link Server attivato per quella chat da entrambe le parti.
+Fuori casa, con i dati mobili, le chat nuove passano da sole dal SCPT Link Server quando il collegamento diretto non riesce (si spegne in Impostazioni, Connessione). In alternativa un relay.
 
 ## License
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 - 2026-12-28
+
+> It works away from home by itself, from the first invite.
+
+### New
+- New chats and invites work from anywhere, mobile data too: first directly, then, if that fails, through the SCPT Link Server by itself. It never sees what you write. One switch in Settings, Connection turns it off for good, and a chat can be left "direct only" in its details. Chats you already had stay as you set them.
+- Invite somebody by the user name they have on the server: the invite arrives in their chat, nothing to share.
+- When the server asks for its access code, it can be written right there, while inviting or joining.
+
+### Improved
+- The user name of the server keeps its capital letters.
+
 ## 0.5.1 - 2026-12-28
 
 > The settings of the server can be saved again, and an invite that fails says why.
