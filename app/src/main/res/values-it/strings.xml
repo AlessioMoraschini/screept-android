@@ -240,6 +240,9 @@
     <string name="server_share">Fai trovare il mio indirizzo ai contatti tramite il server</string>
     <string name="server_bad_url">L\'indirizzo del server deve iniziare con http:// o https://</string>
     <string name="server_check_failed">Il server ha risposto: %1$s</string>
+    <string name="server_busy">In questo momento il server è occupato: ScreepT riprova da sola.</string>
+    <string name="away_server_closed">%1$s non è raggiungibile direttamente e per ora il server è ad accesso chiuso (in sviluppo): serve il suo codice. Senza, usate il relay di un amico: scrivetelo entrambi in Impostazioni, Connessione.</string>
+    <string name="away_server_settings">Impostazioni</string>
     <string name="server_status">Stato: %1$s</string>
     <string name="lock_now">Blocca ora e chiedi la password</string>
     <string name="lock_now_note">Sei offline finché non la riscrivi.</string>
@@ -383,7 +386,7 @@
     <string name="name_missing">Per invitare per nome serve un nome utente anche a te: scrivilo in Impostazioni, Connessione.</string>
     <string name="name_own">Questo è il tuo nome utente.</string>
     <string name="name_old_server">Questo server è troppo vecchio per gli inviti per nome (serve la versione 0.1.3 o successiva). Il codice e il testo funzionano lo stesso.</string>
-    <string name="code_needed">Il server chiede il suo codice di accesso: scrivilo qui per funzionare anche fuori casa.</string>
+    <string name="code_needed">Per ora questo server è ad accesso chiuso: la funzione è ancora in sviluppo ed entra solo chi ha il codice di accesso. Se hai il codice scrivilo qui. Senza, usate il relay di un amico raggiungibile: il suo indirizzo va in Impostazioni, Connessione, da entrambi.</string>
     <string name="named_title">Un invito per te</string>
     <string name="named_text">%1$s ti invita a una chat, tramite il SCPT Link Server. Dopo aver accettato, confrontate il numero di sicurezza.</string>
     <string name="join_other_server">L\'invito usa un altro server: dovete avere entrambi lo stesso indirizzo nelle impostazioni del server.</string>

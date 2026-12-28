@@ -239,7 +239,9 @@ private fun ServerSettings(ui: Ui) {
     Toggle(stringResource(R.string.server_share), null, share) { share = it }
     // the engine says "ok" also when it had no reason to call the server
     val used = s.on && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
-    if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(stringResource(R.string.server_status, s.status))
+    if (s.closed) Text(stringResource(R.string.code_needed), color = colors.amber)
+    else if (s.busy) Hint(stringResource(R.string.server_busy))
+    else if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(stringResource(R.string.server_status, s.status))
     Primary(stringResource(R.string.save), Modifier.fillMaxWidth(), badUser == null) { ui.chat.setServer(ServerConfig(url, code, user, share, allowed = allowed)) }
 }
 

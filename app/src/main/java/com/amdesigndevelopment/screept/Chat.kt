@@ -255,17 +255,23 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             delay(wait)
             if (m !== manager) return
             m.contacts().filter { it.state() == LinkContact.State.OFFLINE }.forEach(m::connectNow)
+            if (wait == 2000L) m.tellServer() // now the old lines are closed: the others learn the new address and that we look for them
         }
     }
 
-    /** Calls who is not connected (opening the app, the alarm in the background, "Try now") */
+    /** Finds the lines that only look alive and calls who is not connected (opening the app or a chat, the alarm in the background) */
     fun callEverybody() {
         expire()
         Files.sweepLent(context)
         (context.applicationContext as App).updater.tick()
         if (network.transport == Transport.NONE) return
-        scope.launch { manager?.let { m -> m.contacts().filter { it.state() != LinkContact.State.ONLINE }.forEach(m::connectNow) } }
+        manager?.wakeUp()
     }
+
+    fun usesServer() = manager?.serverEnabled() ?: false
+
+    /** Somebody is there and not connected yet: worth staying awake a little longer */
+    fun somebodyWaits() = manager?.somebodyWaits() ?: false
 
     fun call(id: String) = act { m -> contact(m, id)?.let { m.connectNow(it) } }
 
@@ -293,7 +299,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         for (c in online) scope.launch { m.sendTyping(c, false) }
         // only who has just gone: calling everybody every minute would keep the phone awake for nothing
         val since = System.currentTimeMillis() - JUST_GONE_MILLIS
-        if (network.transport != Transport.NONE) m.contacts().filter { it.state() == LinkContact.State.OFFLINE && it.lastSeen() > since }.forEach(m::connectNow)
+        if (network.transport != Transport.NONE) {
+            m.contacts().filter { it.state() == LinkContact.State.OFFLINE && it.lastSeen() > since }.forEach(m::connectNow)
+            m.tellServer()
+        }
         return online.all { it.peerLevel() >= LinkFiles.LEVEL_FILES }
     }
 
@@ -390,6 +399,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     }
 
     fun show(key: String?) {
+        if (key != null && key != openKey) manager?.wakeUp()
         openKey = key
         seen()
     }
@@ -773,7 +783,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         m.setServerAllowed(config.allowed)
         if (!m.saveServerSettings(config.url, config.code, config.user, config.share)) return@act say(R.string.server_bad_url)
         val answer = m.serverCheck()
-        if (answer == "ok") say(R.string.saved) else say(R.string.server_check_failed, answer)
+        if (answer == "ok") say(R.string.saved) else if (answer == LinkSessionManager.SERVER_CLOSED) say(R.string.code_needed)
+        else if (answer == LinkSessionManager.SERVER_BUSY) say(R.string.server_busy) else say(R.string.server_check_failed, answer)
     }
 
     // --------------------------------------------------------------------------------------- what the engine tells
@@ -978,6 +989,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             if (!visible) notifier.message("g" + offer.groupIdHex, offer.groupName, context.getString(R.string.group_asks_in, offer.request.name()), null)
             refresh()
         }
+
+        override fun serverStatusChanged() = refresh()
 
         override fun problem(message: String) {
             Log.w(TAG, message)

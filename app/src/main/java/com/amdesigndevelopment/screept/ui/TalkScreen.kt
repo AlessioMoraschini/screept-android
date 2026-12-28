@@ -144,6 +144,8 @@ private fun PersonBanner(ui: Ui, p: Person) {
     val again = stringResource(R.string.resync) to { ui.go(Screen.Invite(null, p.id)) }
     when {
         ui.chat.transport == Transport.NONE -> Banner(stringResource(R.string.no_network))
+        p.viaServer && ui.state.server.closed && ui.state.relay.isEmpty() -> Banner(stringResource(R.string.away_server_closed, p.name), true,
+            stringResource(R.string.away_server_settings) to { ui.go(Screen.Settings) }, call)
         p.meets -> Banner(stringResource(R.string.away_meets, p.name), false, again, call)
         ui.chat.transport == Transport.MOBILE -> Banner(stringResource(R.string.away_mobile, p.name, stringResource(R.string.route_switch)), false,
             stringResource(R.string.details) to { ui.go(Screen.Details("c" + p.id)) }, again)

@@ -2,6 +2,7 @@ package com.amdesigndevelopment.screept
 
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
+import screept.crypter.link.LinkSessionManager
 import java.util.concurrent.atomic.AtomicLong
 
 /** An attachment: [blob] is its sealed copy on the phone (null = not there), [done] the bytes moved while it travels */
@@ -89,4 +90,7 @@ data class Snapshot(
 data class ServerConfig(val url: String = "", val code: String = "", val user: String = "", val share: Boolean = true, val status: String = "", val allowed: Boolean = true) {
     /** New chats and invites use it by themselves when the direct way fails */
     val on get() = allowed && url.isNotEmpty()
+    /** Only who has its access code gets in, and ours is missing or wrong */
+    val closed get() = on && status == LinkSessionManager.SERVER_CLOSED
+    val busy get() = on && status == LinkSessionManager.SERVER_BUSY
 }

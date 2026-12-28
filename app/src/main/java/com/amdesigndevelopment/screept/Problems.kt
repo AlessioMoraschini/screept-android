@@ -30,6 +30,7 @@ object Problems {
         "Not connected" to R.string.err_not_connected,
         "Message too long" to R.string.err_too_long,
         "Relay address must be" to R.string.err_relay_address,
+        "The server is busy" to R.string.server_busy,
         "Wrong password" to R.string.wrong_password,
         "a message could not be verified" to R.string.err_unverified,
     )

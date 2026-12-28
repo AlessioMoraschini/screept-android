@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 - 2026-12-28
+
+> Always in touch, without reconnecting by hand.
+
+### Improved
+- Opening the app or a chat finds the connections that only look alive and makes them again in a few seconds, even when the other one changed network or address.
+- When a connection falls the other side learns it from the server and comes back by itself, in about half a minute while both are awake (ScreepT 0.9.132 and server 0.1.4 needed).
+- In the background the server knows that the phone is reachable, and the phone stays awake a little longer only when somebody is there waiting for it. More messages arrive on time; in deep sleep some can still be late.
+- When the server lets in only who has its access code (it is still in development) the app says so: in the settings, in the invites and in a chat that cannot connect, with what to do without the code. When the server is busy the chat waits instead of falling.
+
+### Fixed
+- Two contacts whose connection fell at the wrong moment could look for each other at the server without ever meeting.
+
 ## 0.6.0 - 2026-12-28
 
 > It works away from home by itself, from the first invite.

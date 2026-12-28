@@ -78,7 +78,10 @@ class ChatService : Service() {
         val alarm = intent?.action == ACTION_CALL
         thread(name = "chat opening") {
             if (!chat.openIfPossible()) stopSelf()
-            else if (alarm) chat.callEverybody()
+            else if (alarm) {
+                chat.callEverybody()
+                main.post { waitForWho() }
+            }
         }
         scheduleCall()
         screen((application as App).visible)
@@ -139,6 +142,7 @@ class ChatService : Service() {
         tickAt = 0
         stayAwake(4_000)
         thread(name = "chat keep alive") {
+            if (chat.usesServer()) stayAwake(10_000) // a request to the site takes longer than a frame on an open line
             val old = !chat.keepAlive()
             main.post { oldPeer = old; arrange() }
         }
@@ -176,7 +180,13 @@ class ChatService : Service() {
         stayAwake(30_000)
         online(chat.onlineCount)
         chat.callEverybody()
+        waitForWho()
         scheduleCall()
+    }
+
+    /** Who is at the server may need a minute to meet us: awake until then, but only if there is somebody */
+    private fun waitForWho() {
+        main.postDelayed({ if (running === this && chat.somebodyWaits()) stayAwake(60_000) }, 20_000)
     }
 
     companion object {

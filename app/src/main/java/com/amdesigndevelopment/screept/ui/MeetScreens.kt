@@ -203,7 +203,7 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
         }
         problem?.let { Text(it, color = colors.danger) }
         if (server && state == Chat.InviteState.WAITING) {
-            if (needsCode) CodeField(ui) else trouble?.let { Text(stringResource(R.string.invite_server_problem, it), color = colors.amber) }
+            if (needsCode) CodeField(ui) else trouble?.let { Text(stringResource(R.string.invite_server_problem, Problems.text(LocalContext.current, it)), color = colors.amber) }
         }
         sentTo?.let { if (state == Chat.InviteState.WAITING) Text(stringResource(R.string.invite_name_sent, it), color = colors.accent, fontWeight = FontWeight.Bold) }
         invite?.let { i ->
