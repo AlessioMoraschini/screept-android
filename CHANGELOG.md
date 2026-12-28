@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 - 2026-12-28
+
+> The settings of the server can be saved again, and an invite that fails says why.
+
+### Improved
+- When an invite does not work the app says why (mobile data, chat closed, nobody answers, invite no longer good, no network) and what to do, step by step.
+
+### Fixed
+- The user name of the server was refused when the keyboard had put a capital letter or a space in it, and nothing of the server settings could be saved.
+
 ## 0.5.0 - 2026-12-28
 
 > The engine of ScreepT 0.9.128, and a clear notice: this is a beta, not verified by third parties.

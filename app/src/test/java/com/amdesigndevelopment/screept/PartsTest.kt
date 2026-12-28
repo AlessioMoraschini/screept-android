@@ -9,7 +9,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import screept.crypter.link.LinkQr
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.random.Random
 
@@ -76,6 +80,23 @@ class PartsTest {
         assertEquals(en.keys, it.keys)
         val holder = Regex("%\\d\\$[sd]|%[sd]")
         for ((id, text) in en) assertEquals(id, holder.findAll(text).map { m -> m.value }.toSortedSet(), holder.findAll(it.getValue(id)).map { m -> m.value }.toSortedSet())
+    }
+
+    @Test
+    fun aFailedInviteSaysWhatToDo() {
+        fun failed(last: Exception) = IOException("Could not connect to the inviter: " + last.message, last)
+        val refused = failed(IOException("x", ConnectException("failed to connect: ECONNREFUSED (Connection refused)")))
+        val silent = failed(IOException("x", SocketTimeoutException("timeout")))
+        val home = listOf("192.168.1.20:47650")
+        val everywhere = home + "[2001:db8::1]:47650"
+        assertEquals(R.string.join_mobile, Problems.joinReason(silent, false, home, Transport.MOBILE))
+        assertEquals(R.string.join_no_answer, Problems.joinReason(silent, false, everywhere, Transport.MOBILE))
+        assertEquals(R.string.join_closed, Problems.joinReason(refused, false, home, Transport.LAN))
+        assertEquals(R.string.join_no_answer, Problems.joinReason(silent, false, home, Transport.LAN))
+        assertEquals(R.string.join_no_network, Problems.joinReason(silent, false, home, Transport.NONE))
+        assertEquals(R.string.join_not_recognized, Problems.joinReason(failed(EOFException()), false, home, Transport.LAN))
+        assertNull(Problems.joinReason(silent, true, home, Transport.LAN))
+        assertNull(Problems.joinReason(IOException("The invite has expired"), false, home, Transport.LAN))
     }
 
     private fun strings(folder: String): Map<String, String> {

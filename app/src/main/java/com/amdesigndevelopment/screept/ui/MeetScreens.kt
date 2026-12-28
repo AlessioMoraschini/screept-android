@@ -174,6 +174,7 @@ fun JoinScreen(ui: Ui, received: String) {
     var past by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var advice by remember { mutableStateOf<String?>(null) }
     var request by remember { mutableStateOf<Pair<Offer, LinkGroups.JoinOffer>?>(null) }
     var kind = Pasted.of(text)
     val group = if (kind == Pasted.GROUP) remember(text) { try { GroupInvite.parse(text.trim()).name() } catch (e: Exception) { null } } else null
@@ -198,6 +199,7 @@ fun JoinScreen(ui: Ui, received: String) {
                     else -> {}
                 }
             } catch (e: Exception) {
+                advice = if (kind == Pasted.CHAT) Problems.join(context, e, text, ui.chat.transport) else null
                 problem = Problems.text(context, e.message ?: e.toString())
             }
             busy = false
@@ -241,7 +243,7 @@ fun JoinScreen(ui: Ui, received: String) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line)
         problem?.let {
             Text(it, color = colors.danger)
-            Hint(stringResource(R.string.join_failed_help))
+            Hint(advice ?: stringResource(R.string.join_failed_help))
         }
     }
     request?.let { (shown, offer) ->

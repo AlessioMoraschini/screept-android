@@ -118,6 +118,11 @@
     <string name="join_text">Testo che inizia con “scpt-”</string>
     <string name="join_connect">Connetti</string>
     <string name="join_check">Controlla la richiesta</string>
+    <string name="join_no_network">Il telefono non ha rete. Collegati a una Wi-Fi e riprova.</string>
+    <string name="join_mobile">Sei con i dati mobili, e questo invito funziona solo sulla Wi-Fi di chi l\'ha creato.\n1. Mettiti sulla stessa Wi-Fi, solo questa volta, e usa lì l\'invito.\n2. Nei dettagli della chat attivate “%1$s”, su entrambi i lati: da quel momento funziona da ovunque, anche con i dati mobili.</string>
+    <string name="join_closed">Il suo dispositivo c\'è, ma la chat è chiusa. Chiedigli di aprire la chat di ScreepT e di mandarti un invito nuovo: quelli creati prima di chiuderla non valgono più.</string>
+    <string name="join_no_answer">Non risponde nessuno. Chiedi a chi ti ha invitato di controllare che:\n1. il PC sia acceso e la chat di ScreepT aperta;\n2. siate sulla stessa Wi-Fi (non quella per gli ospiti);\n3. il firewall del PC lasci entrare ScreepT.</string>
+    <string name="join_not_recognized">Sei arrivato, ma questo invito non vale più: è già stato usato, è scaduto, oppure la chat è stata chiusa dopo averlo creato. Chiedine uno nuovo: poi chi ti ha invitato ha 2 minuti per premere Accetta.</string>
     <string name="join_failed_help">Chi ti ha invitato deve avere la chat aperta ed essere raggiungibile: sulla stessa Wi-Fi funziona sempre. L\'invito vale una volta sola e scade: nel dubbio chiedine uno nuovo.</string>
     <string name="paste_chat">Invito a una chat</string>
     <string name="paste_group">Invito al gruppo “%1$s”</string>
@@ -156,7 +161,7 @@
     <string name="delete_group_last">Eliminare il gruppo “%1$s”?\n\nSei l\'unico membro: il gruppo e i suoi messaggi vanno persi per sempre.</string>
     <string name="delete_group_waiting">Eliminare “%1$s” da questo telefono? In questo momento non ne fai parte.</string>
     <string name="away_text">%1$s non è raggiungibile adesso. Di solito ha solo ScreepT chiuso: non fare niente, quello che scrivi parte da solo appena torna.\nSe sai che è aperto, l\'indirizzo può essere cambiato: usate la stessa Wi-Fi o un nuovo invito. La chat continua, non si perde nulla.</string>
-    <string name="away_mobile">%1$s non è raggiungibile dai dati mobili. Quello che scrivi parte da solo quando torni sulla stessa Wi-Fi. Per scrivervi da ovunque attivate “%2$s” nei dettagli, su entrambi i lati.</string>
+    <string name="away_mobile">%1$s non è raggiungibile dai dati mobili. Quello che scrivi parte da solo quando torni sulla stessa Wi-Fi. Per scrivervi da ovunque: mentre siete sulla stessa Wi-Fi attivate “%2$s” nei dettagli, su entrambi i lati.</string>
     <string name="away_meets">%1$s non è raggiungibile adesso. Non devi fare niente: vi ricollegate da soli appena apre ScreepT.</string>
     <string name="event_not_accepted">%1$s non ha accettato l\'invito</string>
     <string name="event_reunited">%1$s è di nuovo in contatto: continua la stessa chat</string>

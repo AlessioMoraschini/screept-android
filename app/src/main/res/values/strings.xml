@@ -118,6 +118,11 @@
     <string name="join_text">Text that begins with “scpt-”</string>
     <string name="join_connect">Connect</string>
     <string name="join_check">Check the request</string>
+    <string name="join_no_network">The phone has no network. Connect to a Wi-Fi, then try again.</string>
+    <string name="join_mobile">You are on mobile data, and this invite only works on the Wi-Fi of who made it.\n1. Go on the same Wi-Fi, just this once, and use the invite there.\n2. In the details of the chat turn on “%1$s”, on both sides: from then on it works from anywhere, mobile data too.</string>
+    <string name="join_closed">Their device is there, but the chat is closed. Ask them to open the ScreepT chat and to send you a new invite: the ones made before it was closed no longer work.</string>
+    <string name="join_no_answer">Nobody answers. Ask who invited you to check that:\n1. the PC is on and the ScreepT chat is open;\n2. you are on the same Wi-Fi (not the guest one);\n3. the firewall of the PC lets ScreepT in.</string>
+    <string name="join_not_recognized">You got there, but this invite is no longer good: it was already used, it expired, or the chat was closed after making it. Ask for a new one: they then have 2 minutes to press Accept.</string>
     <string name="join_failed_help">Who invited you must have the chat open and be reachable: on the same Wi-Fi it always works. An invite is good only once and expires: if in doubt ask for a new one.</string>
     <string name="paste_chat">Invite to a chat</string>
     <string name="paste_group">Invite to the group “%1$s”</string>
@@ -156,7 +161,7 @@
     <string name="delete_group_last">Delete the group “%1$s”?\n\nYou are the only member: the group and its messages are lost for ever.</string>
     <string name="delete_group_waiting">Delete “%1$s” from this phone? You are not in it now.</string>
     <string name="away_text">%1$s cannot be reached now. Usually ScreepT is just closed there: do nothing, what you write leaves by itself when they are back.\nIf you know that it is open, the address may have changed: go on the same Wi-Fi, or use a new invite. The chat continues, nothing is lost.</string>
-    <string name="away_mobile">%1$s cannot be reached from mobile data. What you write leaves by itself when you are back on the same Wi-Fi. To chat from anywhere turn on “%2$s” in the details, on both sides.</string>
+    <string name="away_mobile">%1$s cannot be reached from mobile data. What you write leaves by itself when you are back on the same Wi-Fi. To chat from anywhere: while you are on the same Wi-Fi, turn on “%2$s” in the details, on both sides.</string>
     <string name="away_meets">%1$s cannot be reached now. You do not have to do anything: you connect by yourselves as soon as they open ScreepT.</string>
     <string name="event_not_accepted">%1$s did not accept the invite</string>
     <string name="event_reunited">%1$s is back: the same chat goes on</string>
