@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,11 +33,13 @@ import com.amdesigndevelopment.screept.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import screept.crypter.engine.Identity
+import screept.crypter.link.LinkBackup
 import screept.crypter.link.LinkSessionManager
 import screept.crypter.link.server.LinkServerClient
-
-/** For new keys: who copies the memory of the phone can try passwords as long as they like */
-private const val MIN_PASSWORD = 12
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** First start (a new key) or the password of the one that is here */
 @Composable
@@ -52,12 +56,19 @@ fun DoorScreen(ui: Ui) {
     var problem by remember { mutableStateOf<String?>(null) }
     var forgot by remember { mutableStateOf(false) }
     val secret = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
-    val short = stringResource(R.string.password_short)
+    var saved by rememberSaveable { mutableStateOf(false) }
+    var backup by remember { mutableStateOf<Uri?>(null) }
+    val restored = stringResource(R.string.backup_restored)
+    val focus = LocalFocusManager.current // the keyboard would come back over the answer
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { backup = it }
+    val weak = stringResource(R.string.password_weak)
+    val saveFirst = stringResource(R.string.password_save_first)
     val differs = stringResource(R.string.password_differs)
 
     fun go() {
-        if (!exists && password.length < MIN_PASSWORD) { problem = short; return }
+        if (!exists && Identity.missing(password.toCharArray()).isNotEmpty()) { problem = weak; return }
         if (!exists && password != again) { problem = differs; return }
+        if (!exists && !saved) { problem = saveFirst; return }
         busy = true
         problem = null
         scope.launch {
@@ -78,22 +89,130 @@ fun DoorScreen(ui: Ui) {
             Body(stringResource(R.string.start_text))
             Field(stringResource(R.string.your_name), name) { name = it.take(40) }
         }
+        if (!exists) Text(stringResource(R.string.password_lost), color = colors.amber, fontSize = 15.sp, lineHeight = 21.sp)
         Field(stringResource(R.string.password), password, keyboard = secret, transformation = PasswordVisualTransformation()) { password = it }
         if (!exists) {
+            Strength(password)
             Field(stringResource(R.string.password_again), again, keyboard = secret, transformation = PasswordVisualTransformation()) { again = it }
-            Hint(stringResource(R.string.password_note))
+            Toggle(stringResource(R.string.password_saved), null, saved) { saved = it }
         }
         Toggle(stringResource(R.string.keep_open), stringResource(R.string.keep_open_note), keep) { keep = it }
         problem?.let { Text(it, color = colors.danger) }
         Primary(stringResource(if (exists) R.string.unlock else R.string.create_key), Modifier.fillMaxWidth(), !busy && password.isNotEmpty()) { go() }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line)
+        Secondary(stringResource(R.string.backup_restore), Modifier.fillMaxWidth(), !busy) { focus.clearFocus(); pick.launch(arrayOf("*/*")) }
         if (exists) TextButton({ forgot = true }) { Text(stringResource(R.string.forgot), color = colors.muted) }
         Hint(stringResource(R.string.beta_short))
+    }
+    backup?.let { from ->
+        AskPassword(stringResource(R.string.backup_restore), stringResource(if (exists) R.string.backup_restore_replace else R.string.backup_restore_text), stringResource(R.string.backup_back), { backup = null }) { chars ->
+            backup = null
+            busy = true
+            problem = null
+            scope.launch {
+                try {
+                    ui.chat.prefs.keepOpen.on = keep
+                    ui.chat.restoreBackup(from, chars, keep)
+                    Toast.makeText(context.applicationContext, restored, Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    problem = Problems.text(context, e.message ?: e.toString())
+                }
+                chars.fill('\u0000')
+                exists = ui.chat.vault.exists
+                busy = false
+            }
+        }
     }
     if (forgot) Ask(null, stringResource(R.string.forgot_confirm), stringResource(R.string.start_again), true, { forgot = false }) {
         forgot = false
         scope.launch {
             try { ui.chat.startAgain(); exists = false; password = "" } catch (e: Exception) { problem = e.message }
+        }
+    }
+}
+
+/** What the password of a new key still lacks, and how strong it is: told while it is typed, as in the Crypter of the desktop */
+@Composable
+private fun Strength(password: String) {
+    val missing = Identity.missing(password.toCharArray())
+    val bits = PasswordMeter.bits(password)
+    val color = if (bits < PasswordMeter.FAIR) colors.danger else if (bits < PasswordMeter.GOOD) colors.amber else colors.green
+    if (password.isNotEmpty()) {
+        LinearProgressIndicator({ (bits / PasswordMeter.FULL.toFloat()).coerceIn(0.03f, 1f) }, Modifier.fillMaxWidth(), color = color, trackColor = colors.line)
+        Text(stringResource(PasswordMeter.words(bits)), color = color, fontSize = 13.sp)
+    }
+    Column {
+        for (need in Identity.PasswordNeed.entries) {
+            val text = when (need) {
+                Identity.PasswordNeed.LENGTH -> stringResource(R.string.need_length, Identity.MIN_PASSWORD)
+                Identity.PasswordNeed.UPPER -> stringResource(R.string.need_upper)
+                Identity.PasswordNeed.LOWER -> stringResource(R.string.need_lower)
+                Identity.PasswordNeed.DIGIT -> stringResource(R.string.need_digit)
+                else -> stringResource(R.string.need_symbol)
+            }
+            Text((if (need in missing) "○ " else "✓ ") + text, color = if (need in missing) colors.muted else colors.green, fontSize = 13.sp)
+        }
+    }
+}
+
+/** The password goes to [onYes], who wipes it */
+@Composable
+private fun AskPassword(title: String, text: String, yes: String, onNo: () -> Unit, onYes: (CharArray) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    Ask(title, text, yes, false, onNo, {
+        Field(stringResource(R.string.password), password, Modifier.padding(top = 12.dp), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            transformation = PasswordVisualTransformation()) { password = it }
+    }) { if (password.isNotEmpty()) onYes(password.toCharArray()) }
+}
+
+@Composable
+private fun BackupSettings(ui: Ui) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    // only in the memory, between the question and the choice of the place
+    var password by remember { mutableStateOf<CharArray?>(null) }
+    val done = stringResource(R.string.backup_done)
+    val again = stringResource(R.string.backup_again)
+    val wrong = stringResource(R.string.wrong_password)
+    val place = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { to ->
+        val chars = password
+        password = null
+        if (to == null) { chars?.fill('\u0000'); return@rememberLauncherForActivityResult }
+        if (chars == null) { // the screen was made again meanwhile and the password is gone: the file is there, empty
+            try { DocumentsContract.deleteDocument(context.contentResolver, to) } catch (_: Exception) {}
+            problem = again
+            return@rememberLauncherForActivityResult
+        }
+        busy = true
+        scope.launch {
+            try {
+                ui.chat.exportBackup(to, chars)
+                Toast.makeText(context, done, Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                problem = Problems.text(context, e.message ?: e.toString())
+                try { DocumentsContract.deleteDocument(context.contentResolver, to) } catch (_: Exception) {} // half a backup is not one
+            }
+            chars.fill('\u0000')
+            busy = false
+        }
+    }
+    Secondary(stringResource(R.string.backup_export), Modifier.fillMaxWidth(), !busy) { asking = true }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line)
+    problem?.let { Text(it, color = colors.danger) }
+    Hint(stringResource(R.string.backup_hint))
+    if (asking) AskPassword(stringResource(R.string.backup_export), stringResource(R.string.backup_export_text), stringResource(R.string.backup_go), { asking = false }) { chars ->
+        asking = false
+        problem = null
+        busy = true
+        scope.launch {
+            val right = ui.chat.isPassword(chars)
+            busy = false
+            if (!right) { problem = wrong; chars.fill('\u0000'); return@launch }
+            password = chars
+            place.launch("ScreepT_" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + LinkBackup.EXTENSION)
         }
     }
 }
@@ -186,6 +305,7 @@ fun SettingsScreen(ui: Ui) {
         HorizontalDivider(color = colors.line)
         NetworkSettings(ui)
         HorizontalDivider(color = colors.line)
+        BackupSettings(ui)
         Secondary(stringResource(R.string.lock_now), Modifier.fillMaxWidth()) {
             scope.launch { ui.home(); ChatService.stop(context); ui.chat.lockNow() }
         }

@@ -7,7 +7,10 @@ import android.util.Base64
 import androidx.core.content.edit
 import screept.crypter.engine.Identity
 import screept.crypter.engine.OpenIdentity
+import screept.crypter.link.LinkBackup
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -27,7 +30,7 @@ import javax.crypto.spec.GCMParameterSpec
 class Vault(context: Context) {
 
     val dir: File = File(context.noBackupFilesDir, "chat").apply { mkdirs() }
-    private val keyFile = File(dir, "screept_identity.key")
+    val keyFile = File(dir, "screept_identity.key")
     private val prefs = context.getSharedPreferences("unlock", Context.MODE_PRIVATE)
 
     val exists get() = keyFile.isFile
@@ -75,9 +78,35 @@ class Vault(context: Context) {
     /** A forgotten password: everything is put aside with the date in the name, as on the desktop. Nothing is deleted. */
     fun startAgain() {
         forget()
-        val aside = File(dir.parentFile, "chat_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date()) + ".old")
-        if (!dir.renameTo(aside)) throw java.io.IOException("Cannot create $aside")
+        putAside()
         dir.mkdirs()
+    }
+
+    private fun putAside(): File {
+        val aside = File(dir.parentFile, "chat_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date()) + ".old")
+        if (!dir.renameTo(aside)) throw IOException("Cannot create $aside")
+        return aside
+    }
+
+    /** Begins again from a backup, of a phone or of a PC. What was here is put aside, and only once the whole backup has been opened. */
+    fun restore(from: InputStream, password: CharArray): Identity {
+        val staging = File(dir.parentFile, "restore")
+        staging.deleteRecursively()
+        val id = LinkBackup.restore(from, password, staging, keyFile.name) { me -> Archive(staging, me).let { a -> LinkBackup.Lines(a::restore) } }
+        try {
+            val aside = putAside()
+            if (!staging.renameTo(dir)) {
+                aside.renameTo(dir)
+                throw IOException("Cannot create $dir")
+            }
+            if (!File(aside, keyFile.name).isFile) aside.deleteRecursively() // a new installation: nothing was there
+            forget()
+            return id
+        } catch (e: IOException) {
+            id.clear()
+            staging.deleteRecursively()
+            throw e
+        }
     }
 
     private fun keystoreKey(): SecretKey {

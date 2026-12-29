@@ -2,11 +2,13 @@ package com.amdesigndevelopment.screept
 
 import screept.crypter.engine.Identity
 import screept.crypter.engine.SecureLink
+import screept.crypter.link.LinkBackup
 import screept.crypter.link.LinkHistory
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -41,6 +43,19 @@ class Archive(private val dir: File, identity: Identity) {
             Msg(e.mine, e.time, "", FileRef(e.fileName, size, blob.takeIf { there }))
         } else Msg(e.mine, e.time, e.text)
     }
+
+    /** The conversation as it goes in a backup: every attachment with its bytes, one at a time in the memory */
+    fun backup(contactId: String, out: LinkBackup.Lines) = history.load(contactId).forEach { e ->
+        val blob = e.text.substringBefore('|')
+        val data = if (!e.isFile || blob.isEmpty()) null else try {
+            java.io.ByteArrayOutputStream().also { copyTo(blob, it) }.toByteArray()
+        } catch (gone: FileNotFoundException) { null } // anything else must not pass for a good backup
+        out.line(contactId, if (e.isFile) LinkHistory.Entry(e.mine, e.time, "", e.fileName, data) else e)
+    }
+
+    /** A line of a backup, kept as this phone does */
+    fun restore(contactId: String, e: LinkHistory.Entry) =
+        append(contactId, listOf(Msg(e.mine, e.time, e.text, if (e.isFile) FileRef(e.fileName, e.data?.size?.toLong() ?: 0, e.data?.let { put(it, true) }) else null)))
 
     fun append(contactId: String, msgs: List<Msg>) = history.append(contactId, msgs.map(::entry), null)
 

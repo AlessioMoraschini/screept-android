@@ -32,6 +32,9 @@ object Problems {
         "Relay address must be" to R.string.err_relay_address,
         "The server is busy" to R.string.server_busy,
         "Wrong password" to R.string.wrong_password,
+        "Not a ScreepT backup" to R.string.backup_err_other,
+        "Damaged backup" to R.string.backup_err_damaged,
+        "This backup was made by a newer ScreepT" to R.string.backup_err_newer,
         "a message could not be verified" to R.string.err_unverified,
     )
 

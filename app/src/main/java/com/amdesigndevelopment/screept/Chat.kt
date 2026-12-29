@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import screept.crypter.link.LinkBackup
+import screept.crypter.engine.CryptoException
 import screept.crypter.engine.Identity
 import screept.crypter.group.GroupInvite
 import screept.crypter.group.GroupNode
@@ -183,6 +185,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             synchronized(lock) {
                 readUntil.putAll(store.loadMarks())
                 for (c in m.contacts()) {
+                    // also in the state of the engine: that is what a backup takes to a PC, and brings from there
+                    m.setReadUntil(c, readUntil[c.id()] ?: 0)
+                    if (c.readUntil() > 0) readUntil[c.id()] = c.readUntil()
                     known += c.id()
                     unread[c.id()] = maxOf(c.unread(), unread[c.id()] ?: 0)
                     // what arrived while this was loading is on the disk already
@@ -237,6 +242,40 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         identity?.clear()
         identity = null
         vault.forget()
+    }
+
+    /** False when it is not the password of this key */
+    suspend fun isPassword(password: CharArray) = withContext(Dispatchers.IO) {
+        try { vault.open(password).clear(); true } catch (e: CryptoException) { false }
+    }
+
+    /** Key, contacts, groups and saved chats in one sealed file. Made here first: what is written where the user wants is whole. */
+    suspend fun exportBackup(to: Uri, password: CharArray) = withContext(NonCancellable + Dispatchers.IO) {
+        val m = manager ?: throw IOException("Closed")
+        val store = archive ?: throw IOException("Closed")
+        val made = File(context.cacheDir, "backup.tmp")
+        try {
+            made.outputStream().buffered().use { out ->
+                LinkBackup.export(m.savedFiles(), vault.keyFile, password, out) { lines ->
+                    for (c in m.contacts()) if (c.isPersistent) store.backup(c.id(), lines)
+                }
+            }
+            (context.contentResolver.openOutputStream(to, "wt") ?: throw IOException("Cannot write the file")).use { out -> made.inputStream().use { it.copyTo(out) } }
+        } finally {
+            made.delete()
+        }
+    }
+
+    /** From the door: the chat is closed */
+    suspend fun restoreBackup(from: Uri, password: CharArray, remember: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
+        synchronized(startLock) {
+            check(manager == null)
+            val id = (context.contentResolver.openInputStream(from) ?: throw IOException("Cannot read the file")).buffered().use { vault.restore(it, password) }
+            identity?.clear()
+            identity = null
+            if (remember) vault.remember(id)
+            open(id)
+        }
     }
 
     suspend fun startAgain() = withContext(Dispatchers.IO) {
@@ -412,6 +451,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             readUntil[c.id()] = maxOf(readUntil[c.id()] ?: 0, all[at].time)
             saveMarks()
         }
+        manager?.setReadUntil(c, synchronized(lock) { readUntil[c.id()] ?: 0 })
         refresh()
         return true
     }

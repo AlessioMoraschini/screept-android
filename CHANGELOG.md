@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.6 - 2026-12-29
+
+> A backup of your chat, to begin again on another phone or on a PC.
+
+### New
+- Settings, "Export backup": one encrypted file with your private key, contacts, groups and saved chats with their files. Only the password of your key opens it. "Restore a backup" is on the first screen and where the password is asked. What was on the phone is put aside, not deleted. The same file will work on the PC from 0.9.134 on.
+- Not in the backup: the chats you do not save and the settings of the app. After restoring an old backup some contacts may need a new invite: the chat stays the same. Do not go on using the same key on two devices.
+- While you choose the password of a new key you see how strong it is and what it still lacks.
+
+### Improved
+- A new key wants a password of at least 16 characters, with an uppercase letter, a lowercase letter, a number and a symbol. The passwords already in use go on working.
+- Before a new key is created the app says that nobody can recover its password, and asks you to confirm that you saved it.
+
+### Fixed
+- Read receipts: with equal messages the last one was not marked as read.
+
 ## 0.6.5 - 2026-12-29
 
 > Delete for everybody, pictures and groups included.

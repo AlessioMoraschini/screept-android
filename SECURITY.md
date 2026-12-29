@@ -29,7 +29,7 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 - **"Open by itself"** (on by default) keeps the private key (not the password) sealed by the Android Keystore: who can break the running system can open the chat. "Strictest settings" turns it off.
 - **The memory chips.** Deleted files are unlinked, not overwritten: flash memory does not allow to promise more. With the password, remains could be decrypted.
   "Wipe everything" also destroys the Keystore key.
-- **The password.** Who copies the storage can try passwords without limits, slowed only by Argon2id. New keys need 12 characters; keys made with 0.1.0 may have 8.
+- **The password.** Who copies the storage can try passwords without limits, slowed only by Argon2id. New keys need 16 characters of four kinds; keys made before 0.6.6 may have 12, with 0.1.0 also 8. A backup file is protected by the same password: who gets the file can try in the same way.
 - **The other side.** Contacts keep their copy. "Keep the messages" and "Delete" act on this phone only; "Delete for everybody" asks, and works only while they are online.
 - **Videos and documents** leave with their metadata.
 - A chat that is not saved keeps nothing on the disk that can be read after the app ends, except the texts **still waiting to leave**: they are in the sealed state of the engine.

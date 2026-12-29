@@ -2,7 +2,7 @@
 // Its code lives in ScreepT_Repository, a git submodule pinned to a release: here it is just compiled.
 // For now src/ holds the "link" package (and SecureLink, Identity) of the coming ScreepT 0.9.132, used instead of the one of the submodule:
 // when that is released move the submodule to its tag, delete src/ and the two lines that name it.
-// The same for the group/ files there: they are those of the coming ScreepT 0.9.134 (messages deleted in the groups).
+// The same for the group/ files there: they are those of the coming ScreepT 0.9.134 (messages deleted in the groups, backups).
 // To take a newer engine: git -C screept fetch --depth 1 origin tag vX.Y.Z && git -C screept checkout vX.Y.Z
 plugins { `java-library` }
 
