@@ -405,8 +405,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         synchronized(lock) {
             val all = chats[c.id()] ?: return false
             val from = maxOf(0, all.size - MOST_RECEIPTS)
-            // the oldest one that fits: better a tick late than one that is not true
-            val at = (from until all.size).firstOrNull { all[it].mine && !all[it].read && LinkSessionManager.textTag(receipt(all[it])).contentEquals(tag) } ?: return false
+            // the last of equal ones: who was away tells only the last read. First among what surely arrived, "at the server" may be old news
+            val fits = (from until all.size).filter { all[it].mine && !all[it].read && !all[it].waiting && LinkSessionManager.textTag(receipt(all[it])).contentEquals(tag) }
+            val at = fits.lastOrNull { !all[it].left } ?: fits.lastOrNull() ?: return false
             chats[c.id()] = all.mapIndexed { i, m -> if (m.mine && !m.read && (i == at || i < at && m.file?.done == null)) m.copy(read = true) else m }
             readUntil[c.id()] = maxOf(readUntil[c.id()] ?: 0, all[at].time)
             saveMarks()
