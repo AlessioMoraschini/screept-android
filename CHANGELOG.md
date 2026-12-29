@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.4 - 2026-12-29
+
+> Room for many more people on the same server.
+
+### Improved
+- A chat through the server takes a line only while you write, send a file or a group has news, and gives it back after about three minutes of silence: before, every pair of contacts with the app running kept one. You go on seeing who is there; the first message after a silence may take a few seconds more (up to about 15 when the server has many people), a file waits for the line.
+- Fewer questions to the server when nobody writes.
+- Deleting a message for everybody and "read" also reach a contact who has no line at that moment.
+- Groups: the news reach the members without a line, also through a common friend.
+- Works with the older versions, but only two devices that both have this one (0.9.133 on the PC, coming soon) free the line.
+
 ## 0.6.3 - 2026-12-28
 
 > Messages arrive with the app closed too.

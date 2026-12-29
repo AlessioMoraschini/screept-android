@@ -79,6 +79,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val owed = ConcurrentHashMap<String, List<String>>()
     /** What each connected contact was told about this phone */
     private val told = ConcurrentHashMap<String, Boolean>()
+    /** Who has a line now */
+    private val lined = ConcurrentHashMap.newKeySet<String>()
     /** "Save this chat" chosen before the contact exists */
     private val saveChoice = ConcurrentHashMap<String, Boolean>()
     private val waitingRequests = ConcurrentHashMap<String, LinkSessionManager.ContactRequest>()
@@ -101,7 +103,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** The chat on the screen: "c" + contact or "g" + group; null when the list or something else is shown */
     @Volatile private var openKey: String? = null
     @Volatile private var visible = false
-    val onlineCount get() = manager?.contacts()?.count { it.state() == LinkContact.State.ONLINE } ?: 0
+    val onlineCount get() = manager?.contacts()?.count { it.isHere } ?: 0
 
     private val changes = Channel<Unit>(Channel.CONFLATED)
 
@@ -294,7 +296,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** Somebody is there and not connected yet: worth staying awake a little longer */
     fun somebodyWaits() = manager?.somebodyWaits() ?: false
 
-    fun call(id: String) = act { m -> contact(m, id)?.let { m.connectNow(it) } }
+    fun call(id: String) = act { m -> contact(m, id)?.let { m.open(it) } }
 
     /** A line that looks alive and is not: closed and made again */
     fun reconnect(id: String) = act { m ->
@@ -303,11 +305,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 m.disconnect(it)
                 delay(600)
             }
-            m.connectNow(it)
+            m.open(it)
         }
     }
 
-    fun callGroup(id: String) = act { m -> m.groups().contactsIn(id).forEach(m::connectNow) }
+    fun callGroup(id: String) = act { m -> m.groups().contactsIn(id).forEach(m::open) }
 
     /**
      * One tiny frame to everybody connected, so that the line stays up while the processor sleeps: the engine sends its own pings only
@@ -321,7 +323,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         // only who has just gone: calling everybody every minute would keep the phone awake for nothing
         val since = System.currentTimeMillis() - JUST_GONE_MILLIS
         if (network.transport != Transport.NONE) {
-            m.contacts().filter { it.state() == LinkContact.State.OFFLINE && it.lastSeen() > since }.forEach(m::connectNow)
+            m.contacts().filter { !it.isHere && it.state() == LinkContact.State.OFFLINE && it.lastSeen() > since }.forEach(m::connectNow)
             m.tellServer()
         }
         return online.all { it.peerLevel() >= LinkFiles.LEVEL_FILES }
@@ -364,7 +366,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val m = manager ?: return@launch
             val here = visible && prefs.showPresence.on
             for (c in m.contacts()) {
-                if (c.state() != LinkContact.State.ONLINE || c.peerLevel() < LinkFiles.LEVEL_FILES || told[c.id()] == here) continue
+                if (!c.takesFiles() || told[c.id()] == here) continue
+                // without a line only "not any more" is worth a letter, to who still believes the contrary
+                if (c.state() != LinkContact.State.ONLINE && (here || told[c.id()] != true || !m.leavesLetters(c))) continue
                 if (m.sendDelete(c, if (here) HERE else NOT_HERE)) told[c.id()] = here
             }
         }
@@ -384,9 +388,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         scope.launch(inOrder) {
             val m = manager ?: return@launch
             for (c in m.contacts()) {
-                if (c.state() != LinkContact.State.ONLINE || c.peerLevel() < LinkFiles.LEVEL_FILES) continue
+                val line = c.state() == LinkContact.State.ONLINE
+                if (!c.takesFiles() || !line && !m.leavesLetters(c)) continue
                 val all = owed.remove(c.id()) ?: continue
-                val left = all.dropWhile { m.sendDelete(c, it) }
+                // without a line each one is a letter: the last covers the others
+                val left = (if (line) all else all.takeLast(1)).dropWhile { m.sendDelete(c, it) }
                 if (left.isNotEmpty()) owed.merge(c.id(), left) { newer, older -> older + newer }
             }
         }
@@ -482,8 +488,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val c = contact(m, id) ?: return
         val store = archive ?: return
         var name = nameOf(uri)
-        if (c.state() != LinkContact.State.ONLINE) return say(R.string.file_offline, c.name())
-        if (c.peerLevel() < LinkFiles.LEVEL_FILES) return say(R.string.file_old_peer, c.name())
+        if (!c.isHere) return say(R.string.file_offline, c.name())
+        if (!c.takesFiles()) return say(R.string.file_old_peer, c.name())
         val data = try {
             val whole = read(uri) ?: return say(R.string.file_too_big, name)
             if (!clean) whole else {
@@ -868,10 +874,15 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     private val events = object : LinkSessionManager.Events {
 
         override fun stateChanged(contact: LinkContact) {
-            if (contact.state() == LinkContact.State.ONLINE) {
+            val line = contact.state() == LinkContact.State.ONLINE
+            if (!line) lined.remove(contact.id())
+            if (line) {
+                if (lined.add(contact.id())) told.remove(contact.id()) // a new line: said again
                 ChatService.busy()
                 tellPresence()
                 tellRead()
+            } else if (contact.isHere) { // it only has no line now: what it said of itself is still true
+                typingUntil.remove(contact.id())
             } else {
                 typingUntil.remove(contact.id())
                 told.remove(contact.id())
@@ -1048,7 +1059,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     private fun person(m: LinkSessionManager, c: LinkContact, favourites: List<String>): Person {
         val now = System.currentTimeMillis()
-        val link = Link.valueOf(c.state().name)
+        val link = if (c.isHere) Link.ONLINE else Link.valueOf(c.state().name)
         if (link == Link.ONLINE) awaySince.remove(c.id()) else awaySince.putIfAbsent(c.id(), now)
         val behind = inFront[c.id()] == false
         return Person(

@@ -82,7 +82,7 @@ public final class Peer implements LinkSessionManager.Events {
 		case "state":
 			StringBuilder sb = new StringBuilder();
 			for (LinkContact x : manager.contacts()) {
-				sb.append(x.name()).append(' ').append(x.state()).append(" queued=").append(x.queued()).append(" posted=").append(x.postedTexts().size()).append(" server=").append(x.viaServer())
+				sb.append(x.name()).append(' ').append(x.state()).append(x.isHere() ? " here" : " gone").append(" queued=").append(x.queued()).append(" posted=").append(x.postedTexts().size()).append(" server=").append(x.viaServer())
 						.append(" addresses=").append(x.addresses()).append(" safety=").append(manager.safetyNumber(x)).append('\n');
 			}
 			return sb + "server: " + manager.serverStatus();
