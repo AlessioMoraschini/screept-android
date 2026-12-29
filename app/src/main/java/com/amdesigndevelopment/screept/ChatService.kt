@@ -44,6 +44,8 @@ class ChatService : Service() {
     private var count = 0
     private var lastOnline = 0L
     private var oldPeer = false
+    /** Whether Android starts it again by itself: decided when it is started */
+    private var sticky = false
     /** When the next tick rings; 0 = none is set. Whatever happens meanwhile does not put it off */
     private var tickAt = 0L
     private val tick = AlarmManager.OnAlarmListener { ticked() }
@@ -74,22 +76,30 @@ class ChatService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        sticky = chat.prefs.stayReachable.on
+        Diary.note("service started" + (intent?.action?.let { " by $it" } ?: if (intent == null) " again by Android" else ""))
+        begin(intent?.action == ACTION_CALL)
+        return if (sticky) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun begin(alarm: Boolean) {
         stayAwake(30_000) // time to open and to call everybody
-        val alarm = intent?.action == ACTION_CALL
         thread(name = "chat opening") {
             if (!chat.openIfPossible()) stopSelf()
-            else if (alarm) {
-                chat.callEverybody()
-                main.post { waitForWho() }
+            else {
+                if (alarm) chat.callEverybody()
+                main.post { // what is known only now that the chat is open
+                    arrange()
+                    if (alarm) waitForWho()
+                }
             }
         }
         scheduleCall()
         screen((application as App).visible)
-        return if (chat.prefs.stayReachable.on) START_STICKY else START_NOT_STICKY
     }
 
     private fun notification() = NotificationCompat.Builder(this, Notifier.SERVICE).setSmallIcon(R.drawable.ic_stat_chat).setColor(Notifier.ACCENT)
-        .setContentTitle(getString(R.string.service_title)).setContentText(getString(R.string.service_text)).setOngoing(true)
+        .setContentTitle(getString(R.string.service_title)).setOngoing(true).setSilent(true).setShowWhen(false)
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
 
     private fun screen(visible: Boolean) {
@@ -121,7 +131,8 @@ class ChatService : Service() {
         val hold = letters && mode == Battery.INSTANT || count > 0 && (mode == Battery.INSTANT || mode == Battery.BALANCED && (oldPeer || power.isDeviceIdleMode && !free))
         if (hold) awake.acquire() else if (awake.isHeld) awake.release()
         val recent = lastOnline != 0L && SystemClock.elapsedRealtime() - lastOnline < RETRY_MILLIS
-        if (hold || mode != Battery.BALANCED || (application as App).visible || !(count > 0 || recent || letters)) {
+        // also when the processor is kept awake: some phones freeze the app all the same, and only an alarm gets through
+        if (mode == Battery.SAVER || (application as App).visible || !(count > 0 || recent || letters)) {
             alarms.cancel(tick)
             alarms.cancel(tickIntent(this))
             tickAt = 0
@@ -129,13 +140,16 @@ class ChatService : Service() {
         }
         // a line has to be kept up; without one the phone only asks the server whether there is something, seldom when nobody writes
         val talking = System.currentTimeMillis() - chat.talkedAt < TALK_MILLIS
-        val pause = if (count > 0 || recent || talking) TICK_MILLIS else MAIL_MILLIS
+        val pause = if (!hold && (count > 0 || recent || talking)) TICK_MILLIS else MAIL_MILLIS
+        val idle = power.isDeviceIdleMode && !free
         val at = if (tickAt > SystemClock.elapsedRealtime()) tickAt else SystemClock.elapsedRealtime() + pause
         tickAt = at
-        if (free) alarms.cancel(tick) else alarms.cancel(tickIntent(this)) // the permission may have just changed: one kind only
+        if (free || idle) alarms.cancel(tick) else alarms.cancel(tickIntent(this)) // the permission may have just changed: one kind only
         try {
             // the first kind rings also in deep sleep, but only for who was taken out of the optimization; the second needs no permission
             if (free) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this))
+            // in deep sleep the second would not ring at all: this one does, when Android wants (about every 9 minutes at most)
+            else if (idle) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this))
             else alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
         } catch (e: SecurityException) {
             alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
@@ -143,6 +157,7 @@ class ChatService : Service() {
     }
 
     private fun ticked() {
+        Diary.note("looked for messages" + late(tickAt) + (if (power.isDeviceIdleMode) ", deep sleep" else "") + (if (chat.transport == Transport.NONE) ", no network" else ""))
         tickAt = 0
         stayAwake(4_000)
         thread(name = "chat keep alive") {
@@ -153,6 +168,11 @@ class ChatService : Service() {
         }
     }
 
+    private fun late(due: Long): String {
+        val seconds = (SystemClock.elapsedRealtime() - due) / 1000
+        return if (due == 0L || seconds < 10) "" else " $seconds s LATE"
+    }
+
     /** Again and again, until the service ends */
     private fun scheduleCall() {
         if (chat.prefs.stayReachable.on) {
@@ -161,6 +181,7 @@ class ChatService : Service() {
     }
 
     override fun onDestroy() {
+        Diary.note("service ended")
         running = null
         if (!(application as App).visible) Files.forget(this) // from now on no alarm would do it
         main.removeCallbacks(giveUp)
@@ -174,14 +195,15 @@ class ChatService : Service() {
     /** After a restart of the phone, an update of the app, or the alarm */
     class Wake : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == ACTION_TICK) return running?.ticked() ?: Unit
+            running?.let { if (intent.action == ACTION_TICK) return it.ticked() }
             val chat = (context.applicationContext as App).chat
             if (!chat.prefs.stayReachable.on || !chat.vault.opensAlone) return
-            if (intent.action == ACTION_CALL && running != null) running?.called() else start(context, intent.action == ACTION_CALL)
+            if (intent.action == ACTION_CALL && running != null) running?.called() else start(context, intent.action == ACTION_CALL || intent.action == ACTION_TICK)
         }
     }
 
     private fun called() {
+        Diary.note("called everybody")
         stayAwake(30_000)
         online(chat.onlineCount)
         chat.callEverybody()
@@ -209,12 +231,17 @@ class ChatService : Service() {
         @Volatile private var running: ChatService? = null
 
         private fun callIntent(context: Context) =
-            PendingIntent.getBroadcast(context, 0, Intent(context, Wake::class.java).setAction(ACTION_CALL), PendingIntent.FLAG_IMMUTABLE)
+            PendingIntent.getBroadcast(context, 0, wake(context, ACTION_CALL), PendingIntent.FLAG_IMMUTABLE)
 
         private fun tickIntent(context: Context) =
-            PendingIntent.getBroadcast(context, 1, Intent(context, Wake::class.java).setAction(ACTION_TICK), PendingIntent.FLAG_IMMUTABLE)
+            PendingIntent.getBroadcast(context, 1, wake(context, ACTION_TICK), PendingIntent.FLAG_IMMUTABLE)
+
+        /** In the queue of what is urgent: the other one waits when the phone is busy or the app is frozen */
+        private fun wake(context: Context, action: String) = Intent(context, Wake::class.java).setAction(action).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
 
         fun start(context: Context, call: Boolean = false) {
+            // already there: started again it would show once more the notification that the user has just swiped away
+            running?.let { s -> if (s.sticky == s.chat.prefs.stayReachable.on) { s.main.post { if (running === s) s.begin(call) }; return } }
             try {
                 ContextCompat.startForegroundService(context, Intent(context, ChatService::class.java).setAction(if (call) ACTION_CALL else null))
             } catch (e: IllegalStateException) { // from the background Android may say no
@@ -224,6 +251,7 @@ class ChatService : Service() {
 
         fun stop(context: Context) {
             context.getSystemService(AlarmManager::class.java).cancel(callIntent(context))
+            context.getSystemService(AlarmManager::class.java).cancel(tickIntent(context))
             context.stopService(Intent(context, ChatService::class.java))
         }
 

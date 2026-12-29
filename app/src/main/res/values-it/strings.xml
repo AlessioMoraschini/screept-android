@@ -5,7 +5,6 @@
     <string name="channel_messages">Messaggi e richieste</string>
     <string name="channel_service">Chat in background</string>
     <string name="service_title">Chat sicura attiva</string>
-    <string name="service_text">I tuoi contatti possono raggiungerti</string>
     <string name="notification_hidden">Nuovo messaggio</string>
     <string name="request_notification">Qualcuno ha usato il tuo invito: apri ScreepT per rispondere (entro 2 minuti)</string>
     <string name="reply">Rispondi</string>
@@ -325,7 +324,7 @@
     <string name="read">Letto</string>
     <string name="delivered">Consegnato</string>
     <string name="read_receipts">Conferme di lettura</string>
-    <string name="read_receipts_note">Due spunte: l\'ha letto. Una: è arrivato sul suo dispositivo. Spento: non lo dici e non lo vedi. Il PC e le versioni vecchie non le mandano ancora.</string>
+    <string name="read_receipts_note">Due spunte: l\'ha letto. Una: è arrivato sul suo dispositivo. Spento: non lo dici e non lo vedi. Le versioni del PC prima della 0.9.134 non le mandano.</string>
     <string name="clean_photos">Togli luogo, data e fotocamera dalle foto</string>
     <string name="clean_photos_note">Cambia anche il nome del file. Video e documenti partono così come sono, e possono dire chi li ha fatti e dove.</string>
     <string name="save_new_chats">Salva le nuove chat su questo telefono</string>
@@ -422,4 +421,8 @@
     <string name="gap_ok">Ho capito</string>
     <string name="gap_help">Alcuni telefoni chiudono le app tolte dalle recenti o poco usate. Nelle impostazioni del telefono, pagina di ScreepT:\n\n• Batteria: “Senza restrizioni”.\n• Xiaomi, Redmi, Poco, Oppo, Realme, Vivo, Huawei, Honor: accendi “Avvio automatico” o “Consenti attività in background”.\n• Samsung: Batteria, aggiungi ScreepT alle “App mai in sospensione”.\n\nNell\'elenco delle app recenti puoi anche bloccare ScreepT, di solito tenendo premuta la sua icona. Dopo “Termina” nessuna app riceve più niente finché non la apri.</string>
     <string name="care_late">I messaggi arrivano ancora tardi?</string>
+    <string name="notice_fixed">Nascondi l\'avviso fisso</string>
+    <string name="notice_fixed_note">Android obbliga un\'app che resta collegata a mostrare un avviso fisso, e non permette a ScreepT di nasconderlo da sola. Spegnilo nella prossima pagina: i messaggi continuano ad arrivare.</string>
+    <string name="diary_share">Condividi il diario in background</string>
+    <string name="diary_note">Orari in cui ScreepT è stata svegliata, e ritardi. Nessun nome, nessun messaggio.</string>
 </resources>

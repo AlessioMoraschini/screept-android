@@ -2,6 +2,7 @@ package com.amdesigndevelopment.screept
 
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
+import screept.crypter.link.LinkFiles
 import screept.crypter.link.LinkSessionManager
 import java.util.concurrent.atomic.AtomicLong
 
@@ -24,7 +25,12 @@ data class Msg(
     /** Mine, and the contact had it on the screen */
     val read: Boolean = false,
     val key: Long = next.incrementAndGet(),
+    /** Its id in the group; null in a chat between two */
+    val line: String? = null,
 ) {
+    /** What names it when the contact is asked to delete it: the same on both sides */
+    val deleteName get() = if (file == null) text else LinkFiles.deleteMark(file.name, file.size)
+
     /** On the disk only what is complete */
     val saveable get() = file == null || (file.done == null && file.error == null)
 

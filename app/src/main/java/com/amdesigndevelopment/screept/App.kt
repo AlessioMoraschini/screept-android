@@ -14,6 +14,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         File(cacheDir, Files.SHARED).deleteRecursively() // copies in clear made to open or share a file
+        Diary.open(File(filesDir, "background.txt"))
+        Diary.note("app started")
         chat = Chat(this, Vault(this), Prefs(this))
         background = Background(this)
     }

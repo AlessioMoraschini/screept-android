@@ -229,6 +229,7 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
     var menu by remember { mutableStateOf(false) }
     val look = colors.look
     val square = look.shape == BubbleShape.SQUARE
+    val group = if (person == null) ui.state.groups[key.drop(1)] else null
     val bar = if (m.mine) colors.accent else colors.muted.copy(alpha = 0.6f)
     val file = m.file
     val ready = file?.blob != null && file.done == null && file.error == null
@@ -259,9 +260,10 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
                 // where it is, in words too: a little clock alone says nothing to who sees it for the first time
                 if (m.mine && (m.waiting || m.left)) Text(stringResource(if (m.waiting) R.string.waiting else R.string.on_server) + "  ", color = if (m.waiting) colors.amber else colors.muted, fontSize = 11.sp)
                 Text(Times.clock(context, m.time), color = colors.muted, fontSize = 11.sp)
-                if (m.mine && file?.done == null && file?.error == null) {
+                // nothing in the groups, where nobody says what arrived to whom
+                if (m.mine && m.author == null && file?.done == null && file?.error == null) {
                     val receipts by ui.chat.prefs.readReceipts.flow.collectAsState()
-                    val read = m.read && receipts && m.author == null
+                    val read = m.read && receipts
                     if (!m.left || read) Icon(if (read) Icons.Default.DoneAll else if (m.waiting) Icons.Default.Schedule else Icons.Default.Check,
                         stringResource(if (read) R.string.read else if (m.waiting) R.string.waiting else R.string.delivered),
                         Modifier.padding(start = 4.dp).size(if (read) 15.dp else 13.dp), tint = if (read) colors.accent else colors.muted)
@@ -281,7 +283,11 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
             if (person != null && file?.done == null) {
                 // what still waits would leave anyway: it cannot be taken back
                 if (!m.waiting && !m.left) item(R.string.delete_me) { ui.chat.deleteMessage(person.id, m, false) }
-                if (m.mine && file == null && !m.waiting && !m.left && person.link == Link.ONLINE) item(R.string.delete_all) { ui.chat.deleteMessage(person.id, m, true) }
+                if (m.mine && file?.error == null && !m.waiting && !m.left && (person.link == Link.ONLINE || person.link == Link.AWAY || person.letters)) item(R.string.delete_all) { ui.chat.deleteMessage(person.id, m, true) }
+            }
+            if (group != null) {
+                item(R.string.delete_me) { ui.chat.deleteGroupMessage(group.id, m, false) }
+                if (m.mine && !group.left) item(R.string.delete_all) { ui.chat.deleteGroupMessage(group.id, m, true) }
             }
         }
     }

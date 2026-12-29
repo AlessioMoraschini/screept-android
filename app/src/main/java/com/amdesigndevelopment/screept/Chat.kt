@@ -540,9 +540,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     fun deleteMessage(id: String, msg: Msg, forEverybody: Boolean) = act { m ->
         val c = contact(m, id) ?: return@act
-        if (forEverybody && !m.sendDelete(c, msg.text)) return@act say(R.string.delete_all_offline)
+        if (forEverybody && !m.sendDelete(c, msg.deleteName)) return@act say(R.string.delete_all_offline)
         removeLine(c, msg.key)
     }
+
+    fun deleteGroupMessage(group: String, msg: Msg, forEverybody: Boolean) = act { m -> msg.line?.let { m.groups().deleteMessage(group, it, forEverybody) } }
 
     fun setSaved(id: String, on: Boolean) = act { m ->
         val c = contact(m, id) ?: return@act
@@ -906,6 +908,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         /** The engine confirms the text to the sender when this returns: it must be on the disk by then */
         override fun messageReceived(contact: LinkContact, text: String, timeMillis: Long) {
             ChatService.busy()
+            Diary.note("message arrived, written ${(System.currentTimeMillis() - timeMillis) / 1000} s ago")
             talkedAt = System.currentTimeMillis()
             typingUntil.remove(contact.id())
             val msg = Msg(false, timeMillis, text)
@@ -927,7 +930,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             if (tag.contentEquals(NOT_HERE_TAG)) return presence(contact.id(), false)
             if (wasRead(contact, tag)) return
             val line = synchronized(lock) {
-                chats[contact.id()]?.lastOrNull { !it.mine && it.file == null && LinkSessionManager.textTag(it.text).contentEquals(tag) }
+                chats[contact.id()]?.lastOrNull { !it.mine && it.saveable && LinkSessionManager.textTag(it.deleteName).contentEquals(tag) }
             }
             if (line != null) removeLine(contact, line.key)
         }
@@ -1079,7 +1082,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val lines = if (joining) emptyList() else n.messages()
             Group(
                 id, groups.title(id), joining, n.isLeft, !joining && !n.isLeft && n.canWrite(), n.members().map { Member(it.name, it.me) },
-                lines.filter { it.text != null }.map { Msg(it.mine, it.time, it.text, author = it.author, key = it.id.hashCode().toLong() * 31 + it.time) },
+                lines.filter { it.text != null }.map { Msg(it.mine, it.time, it.text, author = it.author, key = it.id.hashCode().toLong() * 31 + it.time, line = it.id) },
                 lines.count { it.text == null }, groups.unread(id), n.myAdmission()?.let { vote(id, it) }, n.myHistoryRequest()?.let { vote(id, it) },
                 n.relay(), "g$id" in favourites, asks,
                 near.takeIf { it.isNotEmpty() && n.relay().isEmpty() && it.all { p -> p.away } },

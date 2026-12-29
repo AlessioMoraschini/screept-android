@@ -5,7 +5,6 @@
     <string name="channel_messages">Messages and requests</string>
     <string name="channel_service">Chat in the background</string>
     <string name="service_title">Secure chat is on</string>
-    <string name="service_text">Your contacts can reach you</string>
     <string name="notification_hidden">New message</string>
     <string name="request_notification">Somebody used your invite: open ScreepT to answer (within 2 minutes)</string>
     <string name="reply">Reply</string>
@@ -325,7 +324,7 @@
     <string name="read">Read</string>
     <string name="delivered">Delivered</string>
     <string name="read_receipts">Read receipts</string>
-    <string name="read_receipts_note">Two ticks: they read it. One: it is on their device. Off: you do not tell and you do not see. The PC and older versions do not send them yet.</string>
+    <string name="read_receipts_note">Two ticks: they read it. One: it is on their device. Off: you do not tell and you do not see. Versions of the PC before 0.9.134 do not send them.</string>
     <string name="clean_photos">Remove place, date and camera from photos</string>
     <string name="clean_photos_note">The name of the file is changed too. Videos and documents leave as they are, and may say who made them and where.</string>
     <string name="save_new_chats">Save new chats on this phone</string>
@@ -422,4 +421,8 @@
     <string name="gap_ok">Got it</string>
     <string name="gap_help">Some phones close the apps you swipe away or do not use. In the settings of the phone, page of ScreepT:\n\n• Battery: “Unrestricted”.\n• Xiaomi, Redmi, Poco, Oppo, Realme, Vivo, Huawei, Honor: turn on “Autostart” or “Allow background activity”.\n• Samsung: Battery, add ScreepT to the “Never sleeping apps”.\n\nIn the list of the recent apps you can also lock ScreepT, usually by holding its icon. After “Force stop” no app receives anything until you open it.</string>
     <string name="care_late">Do messages still arrive late?</string>
+    <string name="notice_fixed">Hide the fixed notification</string>
+    <string name="notice_fixed_note">Android requires a fixed notification for an app that stays connected, and does not let ScreepT hide it by itself. Turn it off on the next page: messages keep arriving.</string>
+    <string name="diary_share">Share the background log</string>
+    <string name="diary_note">Times at which ScreepT was woken up, and delays. No names, no messages.</string>
 </resources>

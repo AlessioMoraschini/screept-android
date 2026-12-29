@@ -3,6 +3,7 @@ package com.amdesigndevelopment.screept
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -67,6 +68,12 @@ class Background(private val app: App) {
 
     /** The page of the app in the settings of the phone */
     fun page() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own())
+
+    /** Android wants a notification for what stays connected, and only the user can hide it: here is where */
+    fun fixedNotice(): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
+        .putExtra(Settings.EXTRA_CHANNEL_ID, Notifier.SERVICE)
+
+    fun fixedNoticeShown() = app.getSystemService(NotificationManager::class.java).getNotificationChannel(Notifier.SERVICE)?.importance != NotificationManager.IMPORTANCE_NONE
 
     fun open(context: Context, what: Intent) {
         try { context.startActivity(what) } catch (e: Exception) { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }

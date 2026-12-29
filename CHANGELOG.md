@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.5 - 2026-12-29
+
+> Delete for everybody, pictures and groups included.
+
+### New
+- Delete for everybody also works on your pictures and files, and in the groups. In a group you can also delete a message only for you. Who has an older version (before 0.9.134 on the PC) goes on seeing pictures, files and group messages; in the groups the sealed copy stays in the log of the group.
+- Settings, "Background and battery": share the background log, with the times at which ScreepT was woken up and the delays. No names, no messages. It says why a message came late.
+- In the same place, a button leads to the page of Android where the fixed notification can be hidden.
+
+### Improved
+- A reserve alarm looks for messages about every three minutes also with "Immediate", and with less delay on phones that slow the app down in deep sleep. Some phones may still freeze the app.
+- The fixed notification no longer comes back every time the app is opened.
+- Read receipts work with the PC too, from 0.9.134 on.
+
+### Fixed
+- Messages in the groups no longer show the check of "delivered": nobody had said so.
+
 ## 0.6.4 - 2026-12-29
 
 > Room for many more people on the same server.
