@@ -65,6 +65,8 @@ class Prefs(context: Context) {
     val keepDays = Number("keep_days", 0)
     /** Place, date and camera are taken out of the pictures before they leave */
     val cleanPhotos = Flag("clean_photos", true)
+    /** Before files go through the server: how much of its traffic of the day is used */
+    val trafficNote = Flag("traffic_note", true)
     /** Contacts see when the app is on the screen */
     val showPresence = Flag("show_presence", true)
     /** Says what was read, and shows what the others have read: both or none */

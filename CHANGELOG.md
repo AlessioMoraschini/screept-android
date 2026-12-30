@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.7 - 2026-12-30
+
+> A new, much faster server for the chat.
+
+### New
+- The SCPT Link Server has a new home, `https://chat.am-design-development.com/v1`: messages and files pass much faster. Who had the server of ScreepT goes to it by itself, any other address stays as it is. Its code is [open source](https://github.com/AlessioMoraschini/scpt-link-relay).
+- How much of the traffic of the day is used: in the settings, "SCPT Link Server", and before a file is sent through the server. That note can be hidden.
+
+### Improved
+- **You and your contacts must use the same server.** The people you write to need this version too. On a PC, until ScreepT 0.9.134 is out, write the new address in the settings of the chat.
+- Files through the server are sent faster, and connections are used again instead of opened each time.
+
+### Fixed
+- When the server asks to slow down, the chat waits and goes on: before, a big file could stop with "Too many requests".
+
 ## 0.6.6 - 2026-12-29
 
 > A backup of your chat, to begin again on another phone or on a PC.

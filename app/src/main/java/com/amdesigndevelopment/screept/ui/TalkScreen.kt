@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import screept.crypter.link.LinkSessionManager
 import com.amdesigndevelopment.screept.*
 import com.amdesigndevelopment.screept.R
+import screept.crypter.link.server.LinkServerClient
 import kotlinx.coroutines.launch
 
 @Composable
@@ -377,7 +378,16 @@ private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean) {
 fun AskSend(ui: Ui, person: Person, files: List<Uri>, done: () -> Unit) {
     var clean by rememberSaveable { mutableStateOf(ui.chat.prefs.cleanPhotos.on) }
     val mobile = if (ui.chat.transport == Transport.MOBILE) "\n\n" + stringResource(R.string.send_files_mobile) else ""
+    val note by ui.chat.prefs.trafficNote.flow.collectAsState()
+    val traffic by produceState<LinkServerClient.Traffic?>(null, person.id) { if (note) value = ui.chat.traffic(person.id) }
     Ask(stringResource(R.string.send_files_to, person.name), files.joinToString("\n") { "• " + ui.chat.nameOf(it) } + mobile, stringResource(R.string.send), false, done, {
+        traffic?.let { t ->
+            val after = t.percent(remember(files) { files.sumOf { ui.chat.sizeOf(it) } })
+            Hint(stringResource(R.string.traffic_send, t.percent(0), after))
+            LinearProgressIndicator({ (after / 100f).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = if (after > 100) colors.amber else colors.accent, trackColor = colors.line)
+            if (after > 100) Text(stringResource(R.string.traffic_over), color = colors.amber, fontSize = 14.sp)
+            Toggle(stringResource(R.string.traffic_note), stringResource(R.string.traffic_where), note) { ui.chat.prefs.trafficNote.on = it }
+        }
         Toggle(stringResource(R.string.clean_photos), stringResource(R.string.clean_photos_note), clean) { clean = it }
     }) {
         ui.chat.sendFiles(person.id, files, clean)

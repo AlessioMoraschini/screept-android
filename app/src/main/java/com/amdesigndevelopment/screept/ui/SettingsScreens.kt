@@ -370,6 +370,13 @@ private fun ServerSettings(ui: Ui) {
     else if (s.closed) Text(stringResource(R.string.code_needed), color = colors.amber)
     else if (s.busy) Hint(stringResource(R.string.server_busy))
     else if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(if (s.status == "ok") stringResource(R.string.server_works) else stringResource(R.string.server_status, s.status))
+    val traffic by produceState<LinkServerClient.Traffic?>(null, s.status, s.url, used) { value = if (used && s.status == "ok") ui.chat.traffic(null) else null }
+    traffic?.let { t ->
+        val again = android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(t.resetsSeconds * 1000))
+        Hint(stringResource(R.string.traffic_state, t.percent(0), t.limit(0) shr 20, again))
+        val note by ui.chat.prefs.trafficNote.flow.collectAsState()
+        Toggle(stringResource(R.string.traffic_note), null, note) { ui.chat.prefs.trafficNote.on = it }
+    }
 }
 
 @Composable

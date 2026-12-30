@@ -454,4 +454,9 @@
     <string name="strength_5">Mr. Robot is worried</string>
     <string name="strength_6">Now even FBI can\'t hack you :)</string>
     <string name="backup_again">The backup was not written: try again</string>
+    <string name="traffic_state">Traffic through the server today, from this network: %1$d%% of %2$d MB. The count starts again at %3$s.</string>
+    <string name="traffic_send">The files pass through the server, sealed. Of today\'s traffic %1$d%% is used; after this about %2$d%%.</string>
+    <string name="traffic_over">That is more than the traffic of the day: the files arrive all the same, but slowly. Messages are never slowed down.</string>
+    <string name="traffic_note">Tell me the traffic before I send files</string>
+    <string name="traffic_where">You always find it in Settings, SCPT Link Server.</string>
 </resources>

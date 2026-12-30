@@ -30,6 +30,7 @@ import screept.crypter.link.LinkGroups
 import screept.crypter.link.LinkInvite
 import screept.crypter.link.LinkNet
 import screept.crypter.link.LinkSessionManager
+import screept.crypter.link.server.LinkServerClient
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -568,6 +569,23 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             if (out.size() > LinkFiles.MAX_FILE_BYTES) return null
         }
         out.toByteArray()
+    }
+
+    /** 0 when the other app does not say it */
+    fun sizeOf(uri: Uri): Long = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L } ?: 0L
+    } catch (e: RuntimeException) { 0L }
+
+    /**
+     * How much of the traffic of today is used at the server. Null when it does not count, does not answer, or (with [id]) when the
+     * two are connected directly and nothing passes there.
+     */
+    suspend fun traffic(id: String?): LinkServerClient.Traffic? = withContext(Dispatchers.IO) {
+        val m = manager ?: return@withContext null
+        val c = id?.let { contact(m, it) ?: return@withContext null }
+        try {
+            if (c != null && !m.passesServer(c)) null else m.serverTraffic(c)
+        } catch (e: IOException) { null }
     }
 
     fun nameOf(uri: Uri): String {
