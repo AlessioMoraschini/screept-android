@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -313,6 +314,7 @@ fun SettingsScreen(ui: Ui) {
         Secondary(stringResource(R.string.wipe), Modifier.fillMaxWidth(), danger = true) { wiping = true }
         Heading(stringResource(R.string.about))
         Hint(stringResource(R.string.about_text, BuildConfig.VERSION_NAME))
+        PrivacyButton()
         BetaText()
         UpdateSettings(ui)
     }
@@ -341,6 +343,13 @@ fun SettingsScreen(ui: Ui) {
 }
 
 @Composable
+private fun PrivacyButton() {
+    val context = LocalContext.current
+    val part = if (LocalConfiguration.current.locales[0].language == "it") "#chat" else "#chat-en"
+    Secondary(stringResource(R.string.privacy_policy), Modifier.fillMaxWidth()) { context.browse(PRIVACY_PAGE + part) }
+}
+
+@Composable
 private fun ServerSettings(ui: Ui) {
     val s = ui.state.server
     var url by rememberSaveable { mutableStateOf(s.url) }
@@ -356,6 +365,8 @@ private fun ServerSettings(ui: Ui) {
         ServerConfig(s.url, s.code, s.user, s.share, allowed = s.allowed), writing) { ui.chat.setServer(it) }
     Heading(stringResource(R.string.server_title))
     Hint(stringResource(R.string.server_hint))
+    Hint(stringResource(R.string.server_privacy_hint))
+    PrivacyButton()
     Toggle(stringResource(R.string.server_auto), null, allowed) { allowed = it }
     Column(Modifier.onFocusChanged { writing = it.hasFocus }, Arrangement.spacedBy(12.dp)) {
     Field(stringResource(R.string.server_url), url, problem = badUrl, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) { url = it }

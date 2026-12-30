@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.8 - 2026-12-30
+
+> No more files lost at the end of a line, and the privacy policy inside the app.
+
+### New
+- Privacy policy one tap away, in the settings of the server and in the information. The settings say what the server sees and what it never can.
+
+### Fixed
+- Through the server, a file sent in the very moment in which the other side gave back the line could get lost without a word. Now the app sends it only when the other one has answered. With older versions on the other side it works too.
+
 ## 0.6.7 - 2026-12-30
 
 > A new, much faster server for the chat.

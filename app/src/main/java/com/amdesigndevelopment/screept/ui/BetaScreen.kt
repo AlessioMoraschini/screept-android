@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import com.amdesigndevelopment.screept.R
 
 const val APP_SOURCE = "https://github.com/AlessioMoraschini/screept-android"
+const val PRIVACY_PAGE = "https://www.am-design-development.com/privacy/"
 const val ENGINE_SOURCE = "https://github.com/AlessioMoraschini/ScreepT_Repository"
 
 /** Before anything else, once: what this app is not. Who updates from a version without it sees it too */

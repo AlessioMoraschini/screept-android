@@ -228,6 +228,8 @@
     <string name="bad_address">Write it as host:port</string>
     <string name="server_title">SCPT Link Server (optional)</string>
     <string name="server_hint">You always connect directly first. When that does not work (almost always on mobile data) the chat goes through this server by itself. It carries only encrypted data: it sees who is online, the user name, who talks to whom, when, and the network address; never the messages. Switch it off here to never use it.</string>
+    <string name="server_privacy_hint">The proposed server is run by the author of ScreepT, on a machine in Milan. It keeps no list of addresses and times. Encrypted messages for who is away stay there 30 days at most. If you switch it off, the app asks it to delete your data.</string>
+    <string name="privacy_policy">Privacy and terms of the chat</string>
     <string name="server_url">Address (empty = no server)</string>
     <string name="server_code">Access code, if the server asks for one</string>
     <string name="server_user">Public user name, optional</string>

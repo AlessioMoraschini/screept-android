@@ -316,6 +316,8 @@ public final class LinkSessionManager implements Closeable {
 		volatile long heardAt = startedAt;
 		/** The contact answers a ping that asks for it (see {@link #probe}) */
 		volatile boolean answersPings;
+		/** Empty pings that came: the answers to ours */
+		volatile int pongs;
 		volatile boolean closing;
 		/** Given back because nobody writes, by us or by the contact */
 		volatile boolean resting;
@@ -1628,8 +1630,13 @@ public final class LinkSessionManager implements Closeable {
 				break;
 			case SecureLink.TYPE_PING:
 				contact.seenAt(System.currentTimeMillis());
-				if (frame.data.length > 0) { // it asks whether we are really here
+				if (frame.data.length == 0) {
+					session.pongs++;
+				} else { // it asks whether we are really here
 					session.reply(() -> {
+						if (session.closing) {
+							return; // it must not count on this line: the goodbye is on its way
+						}
 						try {
 							session.connection.send(SecureLink.TYPE_PING, new byte[0]);
 						} catch (IOException | CryptoException e) {
@@ -2010,14 +2017,20 @@ public final class LinkSessionManager implements Closeable {
 			if (!session.connection.isAtServer() || !demand.mayEndSoon(contact, session.usedAt, session.syncedAt)) {
 				return session;
 			}
+			int before = session.pongs;
 			try {
 				session.connection.send(SecureLink.TYPE_TYPING, new byte[] { 1 });
 				session.passed(SecureLink.TYPE_TYPING);
+				if (session.answersPings) {
+					session.connection.send(SecureLink.TYPE_PING, new byte[] { 1 });
+				}
 			} catch (IOException | CryptoException e) {
 				session.close(false);
 				continue;
 			}
-			for (long end = System.currentTimeMillis() + LinkDemand.holdMillis(); System.currentTimeMillis() < end && !session.closing && !session.resting;) {
+			// who answers has seen that we are writing, and keeps the line; a goodbye can take many seconds on a slow network
+			long end = System.currentTimeMillis() + (session.answersPings ? ANSWER_MILLIS : LinkDemand.holdMillis());
+			while (System.currentTimeMillis() < end && session.pongs == before && !session.closing && !session.resting) {
 				sleep(50);
 			}
 			if (!session.closing && !session.resting) {
@@ -2303,6 +2316,8 @@ public final class LinkSessionManager implements Closeable {
 
 	/** How long a file waits for a line: the other device may be asleep */
 	private static final int FILE_LINE_MILLIS = 75000;
+	/** A phone that sleeps answers at its next waking */
+	private static final int ANSWER_MILLIS = 30000;
 
 	/** The line to the contact, made now if it is there without one; null when there is none. Waits. */
 	private Session lineTo(LinkContact contact, long millis) {
@@ -2354,7 +2369,11 @@ public final class LinkSessionManager implements Closeable {
 						continue;
 					}
 				}
-				executor.execute(session::rest);
+				executor.execute(() -> {
+					if (demand.mayRest(c, session.usedAt, session.syncedAt)) { // still: something may have come right now
+						session.rest();
+					}
+				});
 			}
 		}
 	}

@@ -228,6 +228,8 @@
     <string name="bad_address">Scrivilo come host:porta</string>
     <string name="server_title">SCPT Link Server (facoltativo)</string>
     <string name="server_hint">Prima vi collegate sempre direttamente. Quando non riesce (quasi sempre con i dati mobili) la chat passa da sola da questo server. Porta solo dati cifrati: vede chi è online, il nome utente, chi parla con chi, quando, e l\'indirizzo di rete; mai i messaggi. Spegnilo qui per non usarlo mai.</string>
+    <string name="server_privacy_hint">Il server proposto è gestito dall\'autore di ScreepT, su una macchina a Milano. Non tiene un elenco di indirizzi e orari. I messaggi cifrati per chi è assente restano lì al massimo 30 giorni. Se lo spegni, l\'app gli chiede di cancellare i tuoi dati.</string>
+    <string name="privacy_policy">Privacy e condizioni della chat</string>
     <string name="server_url">Indirizzo (vuoto = nessun server)</string>
     <string name="server_code">Codice di accesso, se il server lo richiede</string>
     <string name="server_user">Nome utente pubblico, facoltativo</string>
