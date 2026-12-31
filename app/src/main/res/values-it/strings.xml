@@ -229,6 +229,7 @@
     <string name="server_title">SCPT Link Server (facoltativo)</string>
     <string name="server_hint">Prima vi collegate sempre direttamente. Quando non riesce (quasi sempre con i dati mobili) la chat passa da sola da questo server. Porta solo dati cifrati: vede chi è online, il nome utente, chi parla con chi, quando, e l\'indirizzo di rete; mai i messaggi. Spegnilo qui per non usarlo mai.</string>
     <string name="server_privacy_hint">Il server proposto è gestito dall\'autore di ScreepT, su una macchina a Milano. Non tiene un elenco di indirizzi e orari. I messaggi cifrati per chi è assente restano lì al massimo 30 giorni. Se lo spegni, l\'app gli chiede di cancellare i tuoi dati.</string>
+    <string name="licenses">Licenze open source</string>
     <string name="privacy_policy">Privacy e condizioni della chat</string>
     <string name="server_url">Indirizzo (vuoto = nessun server)</string>
     <string name="server_code">Codice di accesso, se il server lo richiede</string>
@@ -265,6 +266,7 @@
     <string name="err_too_long">Messaggio troppo lungo</string>
     <string name="err_relay_address">L\'indirizzo del relay deve essere host:porta</string>
     <string name="err_unverified">Non è stato possibile verificare un messaggio: il collegamento è stato chiuso</string>
+    <string name="err_unreachable">Il server non è raggiungibile: controlla la connessione a Internet</string>
     <string name="server_unused">Non in uso: nessuna chat ci passa.</string>
     <string name="join_wait">Ora %1$s deve accettarti</string>
     <string name="file_not_cleaned">%1$s: non è stato possibile togliere i metadati, quindi non è stato inviato. Se vuoi mandarlo così com\'è, spegni l\'opzione nella domanda.</string>
@@ -350,7 +352,7 @@
     <string name="keep_note">I più vecchi vengono eliminati solo da questo telefono. I gruppi non sono compresi.</string>
     <string name="keep_confirm">I messaggi e i file più vecchi di %1$d ore vengono eliminati da questo telefono ora, e d\'ora in poi.</string>
     <string name="wipe">Cancella tutto…</string>
-    <string name="wipe_text">Chiave, contatti, messaggi, file e impostazioni vengono cancellati da questo telefono e l\'app si chiude. Non si torna indietro, e nessuno viene avvisato.</string>
+    <string name="wipe_text">Chiave, contatti, messaggi, file e impostazioni vengono cancellati da questo telefono e l\'app si chiude. Non si torna indietro, e nessuno viene avvisato. Il server dimentica da solo la tua chiave e il tuo nome dopo 90 giorni: per cancellarli subito, prima spegni il server nelle impostazioni.</string>
     <string name="wipe_go">Cancella tutto</string>
     <string name="about_updates">Cerca una nuova versione</string>
     <string name="server_plain">http:// non è cifrato: chi osserva la rete può leggere il codice di accesso e vedere che usi questo server. Meglio https://.</string>
@@ -375,7 +377,7 @@
     <string name="update_failed">Android ha rifiutato l\'installazione (%1$d)</string>
     <string name="invite_by_server">Funziona anche fuori casa (SCPT Link Server)</string>
     <string name="invite_server_info">Questo invito funziona da ovunque, anche con i dati mobili: prima provate a collegarvi direttamente, poi tramite il SCPT Link Server. Il server vede che i vostri due dispositivi si incontrano, e i loro indirizzi mentre lo fanno; mai quello che scrivete.</string>
-    <string name="invite_server_problem">Fuori casa questo invito ora non funziona, sulla stessa Wi-Fi sì. Il server dice: %1$s</string>
+    <string name="invite_server_problem">Fuori casa questo invito ora non funziona, sulla stessa Wi-Fi sì. Motivo: %1$s</string>
     <string name="invite_name">Oppure il nome utente di chi inviti</string>
     <string name="invite_name_go">Invita per nome</string>
     <string name="invite_name_sent">Invito mandato a %1$s: arriva entro un minuto, se ha la chat aperta. Lascia attiva la tua.</string>
@@ -424,7 +426,7 @@
     <string name="notice_fixed">Nascondi l\'avviso fisso</string>
     <string name="notice_fixed_note">Android obbliga un\'app che resta collegata a mostrare un avviso fisso, e non permette a ScreepT di nasconderlo da sola. Spegnilo nella prossima pagina: i messaggi continuano ad arrivare.</string>
     <string name="diary_share">Condividi il diario in background</string>
-    <string name="diary_note">Orari in cui ScreepT è stata svegliata, e ritardi. Nessun nome, nessun messaggio.</string>
+    <string name="diary_note">Orari in cui ScreepT è stata svegliata, e ritardi. Nessun nome, nessun messaggio. Restano 14 giorni, solo su questo telefono.</string>
     <string name="password_lost">Nessuno può recuperare questa password, nemmeno noi. Senza, la tua chiave, le chat e i file cifrati per te sono persi per sempre. Salvala adesso, in un gestore di password o su carta.</string>
     <string name="password_saved">Ho salvato la password in un posto sicuro</string>
     <string name="need_length">%1$d caratteri</string>

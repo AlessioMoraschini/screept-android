@@ -54,6 +54,7 @@ sealed interface Screen : Parcelable {
     @Parcelize data object Profile : Screen
     @Parcelize data object Settings : Screen
     @Parcelize data object Appearance : Screen
+    @Parcelize data object Licenses : Screen
 }
 
 /** What the screens can use: the last snapshot, the chat, and where to go */
@@ -167,6 +168,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Profile -> ProfileScreen(ui)
                     Screen.Settings -> SettingsScreen(ui)
                     Screen.Appearance -> AppearanceScreen(ui)
+                    Screen.Licenses -> LicensesScreen(ui)
                 }
             }
             requests.firstOrNull()?.let { RequestDialog(ui, it) } ?: named.firstOrNull()?.let { NamedDialog(ui, it) }

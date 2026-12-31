@@ -20,6 +20,16 @@ import screept.crypter.link.server.ServerException
 
 class PartsTest {
 
+    /** Without internet the text of Android is technical and in English */
+    @Test
+    fun noInternetIsToldInWords() {
+        for (raw in listOf("Unable to resolve host \"x.example\": No address associated with hostname", "Failed to connect to /10.0.2.2:18443",
+            "failed to connect to x.example/1.2.3.4 (port 443) after 10000ms", "timeout", "connect timed out", "The server cannot be reached, check the internet connection"))
+            assertEquals(raw, R.string.err_unreachable, Problems.textOf(raw))
+        assertEquals("ours goes first", R.string.err_inviter, Problems.textOf("Could not connect to the inviter: connect timed out"))
+        assertNull(Problems.textOf("HTTP 500"))
+    }
+
     @Test
     fun markupStylesOnlyWhatIsMarked() {
         val m = markup("a **b c** *d* `e*f*` 2 * 3 * 4 **open")

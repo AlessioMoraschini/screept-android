@@ -122,4 +122,27 @@ class PrivacyTest {
         assertEquals(invite, Pasted.find("  $invite "))
         assertEquals("solo testo", Pasted.find("solo testo"))
     }
+
+    @Test fun theLogOfTheBackgroundForgetsAfterTwoWeeks() {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT)
+        val now = format.parse("2027-01-05 12:00:00")!!.time
+        val lines = listOf("damaged", "12-10 08:00:00  app started", "12-21 12:00:00  too old", "12-23 08:00:00  last year", "01-05 11:59:00  message arrived")
+        assertEquals(lines.drop(3), Diary.recent(lines, now))
+        assertEquals(emptyList<String>(), Diary.recent(lines, format.parse("2027-02-20 12:00:00")!!.time))
+    }
+
+    /** The Apache License asks to give a copy of it, and the notices, with the app */
+    @Test fun theLicensesTravelWithTheApp() {
+        val text = File("src/main/res/raw/licenses.txt").readText()
+        for (name in listOf("AndroidX", "Kotlin", "coroutines", "ZXing Android Embedded", "Guava", "JSpecify", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"))
+            assertTrue(name, text.contains(name))
+    }
+
+    @Test fun warningsCanBeReadOnEveryTheme() {
+        for (mode in listOf(Mode.LIGHT, Mode.DARK, Mode.BLACK)) {
+            val p = Palette(mode != Mode.LIGHT, Look(mode = mode))
+            for ((name, ink) in listOf("amber" to p.amber, "green" to p.green, "danger" to p.danger, "muted" to p.muted))
+                assertTrue("$name on $mode: " + Palette.contrast(ink, p.panel), Palette.contrast(ink, p.panel) >= 4.5f)
+        }
+    }
 }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.9 - 2026-12-31
+
+> Clearer words when the server is not reached, readable with big fonts, and the licenses of the parts inside the app.
+
+### New
+- Open source licenses in the app: Settings, About.
+
+### Improved
+- When the server cannot be reached the app says so in plain words, no more technical text.
+- The diary of the wake-ups keeps the last 14 days only, and says it. A backup interrupted halfway leaves nothing in the temporary files.
+- Before everything is deleted, the app says also what the server still knows and when it forgets it.
+
+### Fixed
+- With big fonts, the notice of the beta squeezed the list of the chats into a narrow column.
+- When many messages arrive together the chat goes down to the last one, if you were at the end.
+- Amber and green texts can be read on the light theme too, and the letters of the pictures stay inside their square.
+- The state of the server is no longer "ok" when nobody has asked it.
+
 ## 0.6.8 - 2026-12-30
 
 > No more files lost at the end of a line, and the privacy policy inside the app.

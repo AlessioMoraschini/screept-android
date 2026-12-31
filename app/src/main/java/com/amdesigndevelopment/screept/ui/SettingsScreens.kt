@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
@@ -31,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amdesigndevelopment.screept.*
 import com.amdesigndevelopment.screept.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,9 +42,6 @@ import screept.crypter.engine.Identity
 import screept.crypter.link.LinkBackup
 import screept.crypter.link.LinkSessionManager
 import screept.crypter.link.server.LinkServerClient
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** First start (a new key) or the password of the one that is here */
 @Composable
@@ -127,7 +128,7 @@ fun DoorScreen(ui: Ui) {
     if (forgot) Ask(null, stringResource(R.string.forgot_confirm), stringResource(R.string.start_again), true, { forgot = false }) {
         forgot = false
         scope.launch {
-            try { ui.chat.startAgain(); exists = false; password = "" } catch (e: Exception) { problem = e.message }
+            try { ui.chat.startAgain(); exists = false; password = "" } catch (e: Exception) { problem = Problems.text(context, e.message ?: e.toString()) }
         }
     }
 }
@@ -315,6 +316,7 @@ fun SettingsScreen(ui: Ui) {
         Heading(stringResource(R.string.about))
         Hint(stringResource(R.string.about_text, BuildConfig.VERSION_NAME))
         PrivacyButton()
+        Secondary(stringResource(R.string.licenses), Modifier.fillMaxWidth()) { ui.go(Screen.Licenses) }
         BetaText()
         UpdateSettings(ui)
     }
@@ -340,6 +342,14 @@ fun SettingsScreen(ui: Ui) {
         // Android deletes everything the app has, the key in the Keystore too, and ends it
         context.getSystemService(ActivityManager::class.java).clearApplicationUserData()
     }
+}
+
+/** Who wrote the parts of the app, and the text of their license: whoever gives away the app must give these too */
+@Composable
+fun LicensesScreen(ui: Ui) = Page(stringResource(R.string.licenses), ui::back) {
+    val context = LocalContext.current
+    val text = remember { context.resources.openRawResource(R.raw.licenses).bufferedReader().use { it.readText() } }
+    SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { text.split("\n\n").filter { it.isNotBlank() }.forEach { Hint(it.trim('\n')) } } }
 }
 
 @Composable

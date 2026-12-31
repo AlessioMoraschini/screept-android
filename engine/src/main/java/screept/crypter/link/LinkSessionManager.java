@@ -3015,7 +3015,7 @@ public final class LinkSessionManager implements Closeable {
 	/** Without the code there is nothing to do there: asked again only now and then, or when the settings change */
 	private static final long CLOSED_MILLIS = 30 * 60000L;
 	private volatile long closedAt;
-	/** The last round had no reason to call the server, so its "ok" says nothing */
+	/** The last round had no reason to call the server, so nothing is known about it */
 	private volatile boolean serverUnused;
 
 	/** Whether the server would let us in, for who has not used it yet: only when somebody asks, never in the background */
@@ -3134,8 +3134,8 @@ public final class LinkSessionManager implements Closeable {
 			if (allow.isEmpty() && user.isEmpty()) {
 				// no chat uses the server and no public name is wanted: the server is not told anything
 				serverUnused = true;
-				if (!SERVER_CLOSED.equals(serverStatus)) { // found out by serverCheck
-					setServerStatus("ok");
+				if (!SERVER_CLOSED.equals(serverStatus) && !"ok".equals(serverStatus)) { // these two were found out by serverCheck
+					setServerStatus(""); // nobody asked it: "ok" would be a guess
 				}
 				return;
 			}
@@ -3260,7 +3260,7 @@ public final class LinkSessionManager implements Closeable {
 		if (!status.equals(before)) {
 			events.serverStatusChanged();
 		}
-		if (!status.equals("ok") && !status.equals(before) && !status.equals(SERVER_CLOSED) && !status.equals(SERVER_BUSY)) {
+		if (!status.isEmpty() && !status.equals("ok") && !status.equals(before) && !status.equals(SERVER_CLOSED) && !status.equals(SERVER_BUSY)) {
 			events.problem("Server: " + status);
 		}
 	}

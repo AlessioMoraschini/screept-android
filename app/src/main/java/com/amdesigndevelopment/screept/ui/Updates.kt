@@ -68,7 +68,7 @@ fun UpdateSettings(ui: Ui) {
         Updater.State.Checking -> Hint(stringResource(R.string.update_checking))
         Updater.State.Latest -> Hint(stringResource(R.string.update_latest))
         is Updater.State.Downloading -> Hint(stringResource(R.string.update_downloading, s.version, s.percent))
-        is Updater.State.Failed -> Hint(stringResource(R.string.update_error, s.why))
+        is Updater.State.Failed -> Hint(stringResource(R.string.update_error, Problems.text(LocalContext.current, s.why)))
         else -> {}
     }
 }

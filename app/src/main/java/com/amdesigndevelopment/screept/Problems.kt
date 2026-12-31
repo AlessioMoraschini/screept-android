@@ -36,10 +36,19 @@ object Problems {
         "Damaged backup" to R.string.backup_err_damaged,
         "This backup was made by a newer ScreepT" to R.string.backup_err_newer,
         "a message could not be verified" to R.string.err_unverified,
+        // the engine, then the texts of Android itself: last, a sentence of ours may carry one of them inside
+        "The server cannot be reached" to R.string.err_unreachable,
+        "Unable to resolve host" to R.string.err_unreachable,
+        "Failed to connect to" to R.string.err_unreachable,
+        "failed to connect to" to R.string.err_unreachable,
+        "Network is unreachable" to R.string.err_unreachable,
+        "timed out" to R.string.err_unreachable,
+        "timeout" to R.string.err_unreachable,
     )
 
-    fun text(context: Context, message: String): String =
-        known.firstOrNull { message.contains(it.first) }?.let { context.getString(it.second) } ?: message
+    internal fun textOf(message: String): Int? = known.firstOrNull { message.contains(it.first) }?.second
+
+    fun text(context: Context, message: String): String = textOf(message)?.let { context.getString(it) } ?: message
 
     /** What the server said to an invite by name, in words */
     fun named(context: Context, e: Exception, name: String): String = when ((e as? ServerException)?.code()) {

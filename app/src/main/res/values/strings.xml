@@ -229,6 +229,7 @@
     <string name="server_title">SCPT Link Server (optional)</string>
     <string name="server_hint">You always connect directly first. When that does not work (almost always on mobile data) the chat goes through this server by itself. It carries only encrypted data: it sees who is online, the user name, who talks to whom, when, and the network address; never the messages. Switch it off here to never use it.</string>
     <string name="server_privacy_hint">The proposed server is run by the author of ScreepT, on a machine in Milan. It keeps no list of addresses and times. Encrypted messages for who is away stay there 30 days at most. If you switch it off, the app asks it to delete your data.</string>
+    <string name="licenses">Open source licenses</string>
     <string name="privacy_policy">Privacy and terms of the chat</string>
     <string name="server_url">Address (empty = no server)</string>
     <string name="server_code">Access code, if the server asks for one</string>
@@ -265,6 +266,7 @@
     <string name="err_too_long">Message too long</string>
     <string name="err_relay_address">The relay address must be host:port</string>
     <string name="err_unverified">A message could not be verified: the connection was closed</string>
+    <string name="err_unreachable">The server cannot be reached: check the internet connection</string>
     <string name="server_unused">Not in use: no chat goes through it.</string>
     <string name="join_wait">Now %1$s must accept you</string>
     <string name="file_not_cleaned">%1$s: its metadata could not be removed, so it was not sent. Turn the option off in the question if you want to send it as it is.</string>
@@ -350,7 +352,7 @@
     <string name="keep_note">Older ones are deleted from this phone only. Groups are not included.</string>
     <string name="keep_confirm">Messages and files older than %1$d hours are deleted from this phone now, and from now on.</string>
     <string name="wipe">Wipe everything…</string>
-    <string name="wipe_text">Key, contacts, messages, files and settings are deleted from this phone and the app closes. There is no way back, and nobody is told.</string>
+    <string name="wipe_text">Key, contacts, messages, files and settings are deleted from this phone and the app closes. There is no way back, and nobody is told. The server forgets your key and name by itself after 90 days: to delete them now, first switch the server off in the settings.</string>
     <string name="wipe_go">Wipe everything</string>
     <string name="about_updates">Look for a new version</string>
     <string name="server_plain">http:// is not encrypted: who watches the network can read the access code and see that you use this server. Prefer https://.</string>
@@ -375,7 +377,7 @@
     <string name="update_failed">Android refused the installation (%1$d)</string>
     <string name="invite_by_server">Works away from home too (SCPT Link Server)</string>
     <string name="invite_server_info">This invite works from anywhere, mobile data too: first you try to connect directly, then through the SCPT Link Server. It sees that your two devices meet, and their addresses while they do; never what you write.</string>
-    <string name="invite_server_problem">Away from home this invite does not work now, on the same Wi-Fi it does. The server says: %1$s</string>
+    <string name="invite_server_problem">Away from home this invite does not work now, on the same Wi-Fi it does. Reason: %1$s</string>
     <string name="invite_name">Or the user name of who you invite</string>
     <string name="invite_name_go">Invite by name</string>
     <string name="invite_name_sent">Invite sent to %1$s: it arrives within a minute, if their chat is open. Leave yours active.</string>
@@ -424,7 +426,7 @@
     <string name="notice_fixed">Hide the fixed notification</string>
     <string name="notice_fixed_note">Android requires a fixed notification for an app that stays connected, and does not let ScreepT hide it by itself. Turn it off on the next page: messages keep arriving.</string>
     <string name="diary_share">Share the background log</string>
-    <string name="diary_note">Times at which ScreepT was woken up, and delays. No names, no messages.</string>
+    <string name="diary_note">Times at which ScreepT was woken up, and delays. No names, no messages. Kept for 14 days, only on this phone.</string>
     <string name="password_lost">Nobody can recover this password, not even us. Without it your key, your chats and the files encrypted for you are lost forever. Save it now, in a password manager or on paper.</string>
     <string name="password_saved">I have saved the password in a safe place</string>
     <string name="need_length">%1$d characters</string>

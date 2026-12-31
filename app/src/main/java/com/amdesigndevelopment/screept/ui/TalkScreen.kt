@@ -194,7 +194,15 @@ private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, person: Per
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 4 } }
     val newest = lines.lastOrNull()
     // a new line is followed when it is mine or when the end was on the screen; who reads further up is not moved
-    LaunchedEffect(newest?.key) { if (newest != null && (newest.mine || list.firstVisibleItemIndex <= 1)) list.animateScrollToItem(0) }
+    val last = remember { arrayOf(newest?.key) }
+    LaunchedEffect(newest?.key) {
+        // the list keeps still the line on the screen: when many arrive together, that line is now as many places further up
+        val before = lines.indexOfLast { it.key == last[0] }
+        val arrived = if (before < 0) 0 else lines.size - 1 - before
+        last[0] = newest?.key
+        val first = list.firstVisibleItemIndex
+        if (newest != null && (newest.mine || first - arrived <= 1)) if (first <= 1) list.animateScrollToItem(0) else list.scrollToItem(0)
+    }
     Box(Modifier.weight(1f)) {
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 10.dp, vertical = 8.dp), reverseLayout = true) {
         itemsIndexed(lines.asReversed(), { _, m -> m.key }) { i, m ->

@@ -32,9 +32,9 @@ class Palette(val dark: Boolean, val look: Look = Look()) {
     val line = mix(chatBg, text, 0.12f)
     val field = mix(panel, text, if (look.mode == Mode.BLACK) 0.11f else 0.06f)
     val onAccent = if (contrast(Color.White, accent) >= 2.4f) Color.White else Color(0xFF16181A)
-    val amber = Color(0xFFE0A53C)
+    val amber = if (dark) Color(0xFFE0A53C) else Color(0xFF8A5A00)
     val star = Color(0xFFF2B84B)
-    val green = Color(0xFF3FAE6A)
+    val green = if (dark) Color(0xFF3FAE6A) else Color(0xFF1F7A45)
     val danger = if (dark) Color(0xFFE0766A) else Color(0xFFB3392B)
 
     private fun readable(wanted: Color): Color {

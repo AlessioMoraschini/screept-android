@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -157,7 +158,9 @@ fun Avatar(name: String, id: String, picture: ByteArray?, size: Dp, link: Link? 
         if (image != null) Image(image, null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop)
         else Box(Modifier.fillMaxSize().clip(shape).background(Palette.avatar(id)), Alignment.Center) {
             val letter = if (name.isEmpty()) "?" else String(Character.toChars(Character.toUpperCase(name.codePointAt(0))))
-            Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+            // as large as the square, not as the text of the phone: it would fall out
+            val fits = with(LocalDensity.current) { (size * 0.42f).toSp() }
+            Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fits)
         }
         val mark = Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(size * 0.34f).clip(CircleShape).background(back).padding(2.dp)
         if (group) Icon(Icons.Default.Group, null, mark, tint = colors.text)

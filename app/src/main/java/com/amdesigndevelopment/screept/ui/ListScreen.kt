@@ -65,7 +65,8 @@ fun ListScreen(ui: Ui) {
         HorizontalDivider(color = colors.line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
             Hint(if (ui.chat.transport == Transport.NONE) stringResource(R.string.no_network) else stringResource(R.string.listening, s.port), Modifier.weight(1f))
-            Hint(stringResource(R.string.beta_short))
+            // half the row at most: with big fonts it took it all, the text beside it became a column of letters and hid the chats
+            Hint(stringResource(R.string.beta_short), Modifier.weight(1f, fill = false).padding(start = 12.dp))
         }
     }
 }
