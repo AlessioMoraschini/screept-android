@@ -811,8 +811,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     // --------------------------------------------------------------------------------------------------- groups
 
-    fun createGroup(name: String, myName: String, done: (String) -> Unit) = act { m ->
+    fun createGroup(name: String, myName: String, relay: String, done: (String) -> Unit) = act { m ->
         val id = m.groups().create(name, myName)
+        if (relay.isNotEmpty()) m.groups().setRelay(id, relay)
         publish()
         withContext(Dispatchers.Main) { done("g$id") }
     }

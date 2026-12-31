@@ -19,6 +19,16 @@ data class Look(
 /** INSTANT: the processor never sleeps while somebody is online. BALANCED: it sleeps and wakes up to keep the line. SAVER: the line may drop */
 enum class Battery { INSTANT, BALANCED, SAVER }
 
+/** How many settings are shown. It only hides and shows: what was chosen stays and keeps working, whatever the level */
+enum class Level {
+    BASIC, ADVANCED, NERD;
+
+    companion object {
+        /** A new phone starts simple; who had the app before keeps seeing the settings they know */
+        fun first(saved: String?, newPhone: Boolean) = entries.firstOrNull { it.name == saved } ?: if (newPhone) BASIC else ADVANCED
+    }
+}
+
 /** What belongs to this phone and not to the chat (which keeps its own settings in its sealed file) */
 class Prefs(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -87,6 +97,17 @@ class Prefs(context: Context) {
     val backgroundAsked = Flag("background_asked", false)
     /** Until when, in seconds, the times the phone closed the app were read */
     val gapSeen = Number("gap_seen", 0)
+
+    private val levelFlow = MutableStateFlow(Level.first(prefs.getString("level", null), prefs.all.isEmpty()).also { first ->
+        if (!prefs.contains("level")) prefs.edit { putString("level", first.name) } // now: at the next start this phone is no longer new
+    })
+    val levelShown get() = levelFlow
+    var level: Level
+        get() = levelFlow.value
+        set(value) {
+            prefs.edit { putString("level", value.name) }
+            levelFlow.value = value
+        }
 
     private val batteryFlow = MutableStateFlow(read("battery", Battery.BALANCED))
     val batteryMode get() = batteryFlow

@@ -263,26 +263,29 @@ fun SettingsScreen(ui: Ui) {
     }
     Page(stringResource(R.string.settings), ui::back) {
         Hint(stringResource(R.string.autosave))
+        val level = LevelPicker(ui, true)
+        val more = level >= Level.ADVANCED
+        HiddenChoices(ui, level)
         Primary(stringResource(R.string.look_title), Modifier.fillMaxWidth(), icon = Icons.Default.Palette) { ui.go(Screen.Appearance) }
         Heading(stringResource(R.string.settings_general))
-        Flag(prefs.saveChats, R.string.save_new_chats, R.string.save_new_chats_note)
+        if (more) Flag(prefs.saveChats, R.string.save_new_chats, R.string.save_new_chats_note)
         Flag(prefs.notify, R.string.settings_notify, null)
-        Flag(prefs.preview, R.string.settings_preview, R.string.settings_preview_note)
+        if (more) Flag(prefs.preview, R.string.settings_preview, R.string.settings_preview_note)
         HorizontalDivider(color = colors.line)
         Heading(stringResource(R.string.settings_background))
         Flag(prefs.stayReachable, R.string.settings_reachable, R.string.settings_reachable_note) { ChatService.start(context) }
         val battery by prefs.batteryMode.collectAsState()
-        Options(battery, listOf(Battery.INSTANT to stringResource(R.string.battery_instant), Battery.BALANCED to stringResource(R.string.battery_balanced),
+        if (more) Options(battery, listOf(Battery.INSTANT to stringResource(R.string.battery_instant), Battery.BALANCED to stringResource(R.string.battery_balanced),
             Battery.SAVER to stringResource(R.string.battery_saver))) { prefs.battery = it; ChatService.rearrange() }
-        Hint(stringResource(when (battery) {
+        if (more) Hint(stringResource(when (battery) {
             Battery.INSTANT -> R.string.battery_instant_note
             Battery.BALANCED -> R.string.battery_balanced_note
             Battery.SAVER -> R.string.battery_saver_note
         }))
-        BackgroundCare(ui)
+        BackgroundCare(ui, level)
         HorizontalDivider(color = colors.line)
         Heading(stringResource(R.string.settings_security))
-        Secondary(stringResource(R.string.strict), Modifier.fillMaxWidth(), icon = Icons.Default.Shield) { strict = true }
+        if (more) Secondary(stringResource(R.string.strict), Modifier.fillMaxWidth(), icon = Icons.Default.Shield) { strict = true }
         Flag(prefs.hideContent, R.string.settings_hide, null)
         Flag(prefs.lock, R.string.settings_lock, null) {
             if (it && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
@@ -292,20 +295,23 @@ fun SettingsScreen(ui: Ui) {
         }
         val lock by prefs.lock.flow.collectAsState()
         val lockAfter by prefs.lockAfter.flow.collectAsState()
-        if (lock) Options(lockAfter, listOf(0 to stringResource(R.string.lock_at_once), 60 to stringResource(R.string.lock_minutes, 1), 300 to stringResource(R.string.lock_minutes, 5))) { prefs.lockAfter.value = it }
+        if (lock && more) Options(lockAfter, listOf(0, 60, 300).with(lockAfter).map { it to if (it == 0) stringResource(R.string.lock_at_once) else stringResource(R.string.lock_minutes, it / 60) }) { prefs.lockAfter.value = it }
+        if (lock && level == Level.NERD) OwnNumber(stringResource(R.string.own_lock), lockAfter / 60, 0..1440) { prefs.lockAfter.value = it * 60 }
+        if (more) {
         Flag(prefs.showPresence, R.string.show_presence, R.string.show_presence_note)
         Flag(prefs.readReceipts, R.string.read_receipts, R.string.read_receipts_note)
         Flag(prefs.cleanPhotos, R.string.clean_photos, R.string.clean_photos_note)
         Body(stringResource(R.string.keep_title))
         val keep by prefs.keepDays.flow.collectAsState()
-        Options(keep, listOf(0 to stringResource(R.string.keep_always), 1 to stringResource(R.string.keep_day), 7 to stringResource(R.string.keep_week), 30 to stringResource(R.string.keep_month))) {
-            if (it == 0) prefs.keepDays.value = 0 else shorter = it
-        }
+        val choose = { days: Int -> if (days == 0) prefs.keepDays.value = 0 else shorter = days }
+        Options(keep, listOf(0, 1, 7, 30).with(keep).map { it to if (it == 0) stringResource(R.string.keep_always) else if (it == 1) stringResource(R.string.keep_day) else stringResource(R.string.keep_days, it) }, choose)
+        if (level == Level.NERD) OwnNumber(stringResource(R.string.own_keep), keep, 0..3650, choose)
         Hint(stringResource(R.string.keep_note))
+        }
         HorizontalDivider(color = colors.line)
-        ServerSettings(ui)
-        HorizontalDivider(color = colors.line)
-        NetworkSettings(ui)
+        ServerSettings(ui, level)
+        if (more) HorizontalDivider(color = colors.line)
+        NetworkSettings(ui, level)
         HorizontalDivider(color = colors.line)
         BackupSettings(ui)
         Secondary(stringResource(R.string.lock_now), Modifier.fillMaxWidth()) {
@@ -344,6 +350,37 @@ fun SettingsScreen(ui: Ui) {
     }
 }
 
+/** The choices proposed, and the one in use when it is another */
+fun List<Int>.with(used: Int) = if (used in this) this else (this + used).sorted()
+
+/** The labels of what is not as at the beginning and is not shown at this [level]: each one with the level that shows it */
+fun hidden(level: Level, changed: List<Triple<Level, Boolean, Int>>) = changed.filter { (from, on, _) -> on && from > level }.map { it.third }
+
+/** What is hidden goes on working: who chose it must know it is there */
+@Composable
+private fun HiddenChoices(ui: Ui, level: Level) {
+    val p = ui.chat.prefs
+    val s = ui.state
+    @Composable fun Prefs.Flag.now() = flow.collectAsState().value
+    val names = hidden(level, listOf(
+        Triple(Level.ADVANCED, !p.saveChats.now(), R.string.level_not_saved),
+        Triple(Level.ADVANCED, p.preview.now(), R.string.settings_preview),
+        Triple(Level.ADVANCED, p.batteryMode.collectAsState().value != Battery.BALANCED, R.string.level_battery),
+        Triple(Level.ADVANCED, !p.showPresence.now(), R.string.level_no_presence),
+        Triple(Level.ADVANCED, !p.readReceipts.now(), R.string.level_no_receipts),
+        Triple(Level.ADVANCED, !p.cleanPhotos.now(), R.string.level_no_clean),
+        Triple(Level.ADVANCED, p.keepDays.flow.collectAsState().value > 0, R.string.level_keep),
+        Triple(Level.ADVANCED, p.lock.now() && p.lockAfter.flow.collectAsState().value != 60, R.string.level_lock),
+        Triple(Level.ADVANCED, !s.server.share, R.string.level_no_share),
+        Triple(Level.ADVANCED, s.server.user.isNotEmpty(), R.string.level_user),
+        Triple(Level.ADVANCED, s.relay.isNotEmpty(), R.string.level_relay),
+        Triple(Level.NERD, s.socks.isNotEmpty(), R.string.level_proxy),
+        Triple(Level.NERD, p.onlyProxy.now(), R.string.only_proxy),
+        Triple(Level.NERD, s.savedPort != 0 && s.savedPort != LinkSessionManager.DEFAULT_PORT, R.string.level_port),
+    ))
+    if (names.isNotEmpty()) Text(stringResource(R.string.level_hidden) + names.map { "\n• " + stringResource(it) }.joinToString(""), color = colors.amber, fontSize = 13.sp, lineHeight = 18.sp)
+}
+
 /** Who wrote the parts of the app, and the text of their license: whoever gives away the app must give these too */
 @Composable
 fun LicensesScreen(ui: Ui) = Page(stringResource(R.string.licenses), ui::back) {
@@ -360,7 +397,7 @@ private fun PrivacyButton() {
 }
 
 @Composable
-private fun ServerSettings(ui: Ui) {
+private fun ServerSettings(ui: Ui, level: Level) {
     val s = ui.state.server
     var url by rememberSaveable { mutableStateOf(s.url) }
     var code by rememberSaveable { mutableStateOf(s.code) }
@@ -370,38 +407,48 @@ private fun ServerSettings(ui: Ui) {
     val badUser = stringResource(R.string.server_bad_user).takeIf { user.isNotEmpty() && !user.matches(Regex(LinkSessionManager.USERNAME)) }
     val badUrl = stringResource(R.string.server_bad_url).takeIf { url.isNotBlank() && !LinkServerClient.isValidUrl(url.trim().trimEnd('/')) }
     var writing by remember { mutableStateOf(false) }
+    val more = level >= Level.ADVANCED
+    LaunchedEffect(level) { writing = false } // the field with the cursor may be gone
     // what is wrong is told and stays as it was, the rest is saved
     Autosave(ServerConfig(if (badUrl == null) url.trim() else s.url, code.trim(), if (badUser == null) user else s.user, share, allowed = allowed),
         ServerConfig(s.url, s.code, s.user, s.share, allowed = s.allowed), writing) { ui.chat.setServer(it) }
     Heading(stringResource(R.string.server_title))
-    Hint(stringResource(R.string.server_hint))
-    Hint(stringResource(R.string.server_privacy_hint))
-    PrivacyButton()
-    Toggle(stringResource(R.string.server_auto), null, allowed) { allowed = it }
+    if (more) {
+        Hint(stringResource(R.string.server_hint))
+        Hint(stringResource(R.string.server_privacy_hint))
+        PrivacyButton()
+        Toggle(stringResource(R.string.server_auto), null, allowed) { allowed = it }
+    } else if (!s.on) {
+        Text(stringResource(R.string.server_off), color = colors.amber)
+        Secondary(stringResource(R.string.server_use), Modifier.fillMaxWidth()) {
+            if (url.isBlank()) url = LinkServerClient.DEFAULT_URL
+            allowed = true
+        }
+    } else Hint(if (s.url == LinkServerClient.DEFAULT_URL) stringResource(R.string.server_official) else stringResource(R.string.server_other, s.url))
     Column(Modifier.onFocusChanged { writing = it.hasFocus }, Arrangement.spacedBy(12.dp)) {
-    Field(stringResource(R.string.server_url), url, problem = badUrl, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) { url = it }
-    if (url.trim().startsWith("http://")) Hint(stringResource(R.string.server_plain))
-    Field(stringResource(R.string.server_code), code, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), transformation = PasswordVisualTransformation()) { code = it }
-    Field(stringResource(R.string.server_user), user, problem = badUser) { user = it.trim() } // keyboards add a space
+    if (more) Field(stringResource(R.string.server_url), url, problem = badUrl, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) { url = it }
+    if (more && url.trim().startsWith("http://")) Hint(stringResource(R.string.server_plain))
+    if (more || s.closed) Field(stringResource(R.string.server_code), code, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), transformation = PasswordVisualTransformation()) { code = it }
+    if (more) Field(stringResource(R.string.server_user), user, problem = badUser) { user = it.trim() } // keyboards add a space
     }
-    Toggle(stringResource(R.string.server_share), null, share) { share = it }
+    if (more) Toggle(stringResource(R.string.server_share), null, share) { share = it }
     // the engine says "ok" also when it had no reason to call the server
     val used = s.on && (s.user.isNotEmpty() || ui.state.people.values.any { it.viaServer })
     if (ui.state.checking) Hint(stringResource(R.string.server_checking))
     else if (s.closed) Text(stringResource(R.string.code_needed), color = colors.amber)
     else if (s.busy) Hint(stringResource(R.string.server_busy))
-    else if (!used) Hint(stringResource(R.string.server_unused)) else if (s.status.isNotEmpty()) Hint(if (s.status == "ok") stringResource(R.string.server_works) else stringResource(R.string.server_status, s.status))
+    else if (!used) { if (more) Hint(stringResource(R.string.server_unused)) } else if (s.status.isNotEmpty()) Hint(if (s.status == "ok") stringResource(R.string.server_works) else stringResource(R.string.server_status, s.status))
     val traffic by produceState<LinkServerClient.Traffic?>(null, s.status, s.url, used) { value = if (used && s.status == "ok") ui.chat.traffic(null) else null }
     traffic?.let { t ->
         val again = android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(t.resetsSeconds * 1000))
         Hint(stringResource(R.string.traffic_state, t.percent(0), t.limit(0) shr 20, again))
         val note by ui.chat.prefs.trafficNote.flow.collectAsState()
-        Toggle(stringResource(R.string.traffic_note), null, note) { ui.chat.prefs.trafficNote.on = it }
+        if (more) Toggle(stringResource(R.string.traffic_note), null, note) { ui.chat.prefs.trafficNote.on = it }
     }
 }
 
 @Composable
-private fun NetworkSettings(ui: Ui) {
+private fun NetworkSettings(ui: Ui, level: Level) {
     var port by rememberSaveable { mutableStateOf(ui.state.savedPort.toString()) }
     var relay by rememberSaveable { mutableStateOf(ui.state.relay) }
     var socks by rememberSaveable { mutableStateOf(ui.state.socks) }
@@ -414,20 +461,20 @@ private fun NetworkSettings(ui: Ui) {
     var writing by remember { mutableStateOf(false) }
     Autosave(Triple(if (badPort == null) port.toInt() else ui.state.savedPort, if (badRelay == null) relay.trim() else ui.state.relay, if (badSocks == null) socks.trim() else ui.state.socks),
         Triple(ui.state.savedPort, ui.state.relay, ui.state.socks), writing) { (p, r, s) -> ui.chat.setNetwork(p, r, s) }
-    // nobody needs these to chat: they are here for who knows what they are
-    var open by rememberSaveable { mutableStateOf(ui.state.relay.isNotEmpty() || ui.state.socks.isNotEmpty() || only) }
+    LaunchedEffect(level) { writing = false }
+    if (level < Level.ADVANCED) return // nobody needs these to chat
     Heading(stringResource(R.string.settings_connection))
-    Toggle(stringResource(R.string.advanced), stringResource(R.string.advanced_note), open) { open = it; writing = false }
-    if (!open) return
     Column(Modifier.onFocusChanged { writing = it.hasFocus }, Arrangement.spacedBy(12.dp)) {
     Field(stringResource(R.string.settings_relay), relay, problem = badRelay) { relay = it }
     Hint(stringResource(R.string.relay_how))
+    if (level == Level.NERD) {
     Field(stringResource(R.string.settings_socks), socks, problem = badSocks) { socks = it }
     Toggle(stringResource(R.string.only_proxy), stringResource(R.string.only_proxy_note), only, only || ui.state.socks.isNotEmpty()) {
         ui.chat.prefs.onlyProxy.on = it
         scope.launch { ui.chat.restart() }
     }
     Field(stringResource(R.string.settings_port), port, problem = badPort, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)) { port = it }
+    }
     }
     Hint(stringResource(R.string.settings_ip_note))
 }

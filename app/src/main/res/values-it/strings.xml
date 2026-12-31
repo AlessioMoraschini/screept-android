@@ -90,7 +90,7 @@
     <string name="saved">Salvato</string>
     <string name="delete">Elimina</string>
     <string name="try_now">Riprova ora</string>
-    <string name="advanced">Opzioni avanzate</string>
+    <string name="advanced">Altre opzioni</string>
     <string name="invite_title">Invita qualcuno</string>
     <string name="invite_title_group">Invita in “%1$s”</string>
     <string name="invite_text">Mostra questo codice all\'altra persona, o mandale il testo con qualsiasi app. Sul PC apre la Chat sicura di ScreepT, preme “Ho ricevuto un invito” e lo incolla. Vale per una persona, una volta sola.</string>
@@ -129,7 +129,7 @@
     <string name="route_switch">Anche tramite il SCPT Link Server</string>
     <string name="route_off">Solo diretto: funziona sulla stessa Wi-Fi, o se l\'altro è raggiungibile da internet (porta aperta, UPnP) o tramite un relay. Nessun altro partecipa.</string>
     <string name="route_on">Vi trovate anche con i dati mobili. Deve attivarlo anche l\'altro lato, nei dettagli di questa chat. Il server non può leggere nulla, ma sa che le vostre due chiavi si parlano e quando siete online.</string>
-    <string name="route_no_server">Il server è spento o non impostato: vedi Impostazioni, Connessione.</string>
+    <string name="route_no_server">Il server è spento o non impostato: vedi Impostazioni.</string>
     <string name="route_other_missing">L\'altro lato non l\'ha ancora attivato.</string>
     <string name="request_title">Nuovo contatto</string>
     <string name="request_text">Qualcuno ha usato il tuo invito. Prima di accettare, confronta questo numero con il suo, a voce o di persona:</string>
@@ -239,7 +239,7 @@
     <string name="server_bad_url">L\'indirizzo del server deve iniziare con http:// o https://</string>
     <string name="server_check_failed">Il server ha risposto: %1$s</string>
     <string name="server_busy">In questo momento il server è occupato: ScreepT riprova da sola.</string>
-    <string name="away_server_closed">%1$s non è raggiungibile direttamente e per ora il server è ad accesso chiuso (in sviluppo): serve il suo codice. Senza, usate il relay di un amico: scrivetelo entrambi in Impostazioni, Connessione.</string>
+    <string name="away_server_closed">%1$s non è raggiungibile direttamente e per ora il server è ad accesso chiuso (in sviluppo): serve il suo codice. Senza, usate il relay di un amico: scrivetelo entrambi in Impostazioni (modalità Avanzata), Connessione.</string>
     <string name="away_server_settings">Impostazioni</string>
     <string name="server_status">Stato: %1$s</string>
     <string name="lock_now">Blocca ora e chiedi la password</string>
@@ -270,7 +270,7 @@
     <string name="server_unused">Non in uso: nessuna chat ci passa.</string>
     <string name="join_wait">Ora %1$s deve accettarti</string>
     <string name="file_not_cleaned">%1$s: non è stato possibile togliere i metadati, quindi non è stato inviato. Se vuoi mandarlo così com\'è, spegni l\'opzione nella domanda.</string>
-    <string name="only_proxy_invite">“Solo tramite il proxy” è attivo: un invito può passare solo da un relay. Scrivilo in Impostazioni, Connessione.</string>
+    <string name="only_proxy_invite">“Solo tramite il proxy” è attivo: un invito può passare solo da un relay. Scrivilo in Impostazioni (modalità Avanzata), Connessione.</string>
     <string name="look_title">Aspetto</string>
     <string name="look_theme">Tema</string>
     <string name="look_system">Come il telefono</string>
@@ -347,8 +347,6 @@
     <string name="keep_title">Conserva i messaggi</string>
     <string name="keep_always">Sempre</string>
     <string name="keep_day">1 giorno</string>
-    <string name="keep_week">7 giorni</string>
-    <string name="keep_month">30 giorni</string>
     <string name="keep_note">I più vecchi vengono eliminati solo da questo telefono. I gruppi non sono compresi.</string>
     <string name="keep_confirm">I messaggi e i file più vecchi di %1$d ore vengono eliminati da questo telefono ora, e d\'ora in poi.</string>
     <string name="wipe">Cancella tutto…</string>
@@ -389,7 +387,7 @@
     <string name="named_title">Un invito per te</string>
     <string name="named_text">%1$s ti invita a una chat, tramite il SCPT Link Server. Dopo aver accettato, confrontate il numero di sicurezza.</string>
     <string name="join_other_server">L\'invito usa un altro server: dovete avere entrambi lo stesso indirizzo nelle impostazioni del server.</string>
-    <string name="join_server_problem">Il server non risponde. Controlla la rete e l\'indirizzo in Impostazioni, Connessione.</string>
+    <string name="join_server_problem">Il server non risponde. Controlla la rete e l\'indirizzo in Impostazioni (modalità Avanzata), Connessione.</string>
     <string name="join_nobody_at_server">Il server funziona, ma chi ti ha invitato non c\'è.\n1. La sua chat deve essere aperta, con la rete attiva.\n2. L\'invito può essere già usato o scaduto: chiedine uno nuovo.</string>
     <string name="server_auto">Usalo da solo quando il collegamento diretto non riesce</string>
     <string name="on_server">Sul server</string>
@@ -405,7 +403,6 @@
     <string name="safety_chat">Vai alla chat</string>
     <string name="server_works">Il server funziona.</string>
     <string name="server_checking">Controllo il server…</string>
-    <string name="advanced_note">Relay, proxy e porta. Quasi nessuno ne ha bisogno.</string>
     <string name="autosave">Le modifiche si salvano da sole.</string>
     <string name="care_fine">I messaggi possono arrivare in background.</string>
     <string name="care_no_notifications">Android non lascia mostrare notifiche a ScreepT.</string>
@@ -463,4 +460,33 @@
     <string name="traffic_over">È più del traffico di un giorno: i file arrivano lo stesso, ma lentamente. I messaggi non rallentano mai.</string>
     <string name="traffic_note">Dimmi il traffico prima di inviare file</string>
     <string name="traffic_where">Lo trovi sempre in Impostazioni, SCPT Link Server.</string>
+    <string name="level_title">Quante impostazioni vedere</string>
+    <string name="level_basic">Base</string>
+    <string name="level_advanced">Avanzata</string>
+    <string name="level_nerd">Nerd</string>
+    <string name="level_basic_note">Solo l\'essenziale. Al resto pensa ScreepT.</string>
+    <string name="level_advanced_note">Quasi tutto: batteria, privacy, server, relay, inviti.</string>
+    <string name="level_nerd_note">Proprio tutto: proxy, porta, indirizzi, durate a piacere, diario in background.</string>
+    <string name="level_hidden">Cambiate da te e ancora attive, anche se in questa modalità non si vedono:</string>
+    <string name="level_not_saved">Le nuove chat non si salvano</string>
+    <string name="level_battery">Modalità della batteria</string>
+    <string name="level_no_presence">Nessuno vede quando hai l\'app aperta</string>
+    <string name="level_no_receipts">Conferme di lettura spente</string>
+    <string name="level_no_clean">Le foto partono con luogo, data e fotocamera</string>
+    <string name="level_keep">I messaggi vecchi si eliminano da soli</string>
+    <string name="level_user">Nome utente pubblico</string>
+    <string name="level_relay">Relay</string>
+    <string name="level_proxy">Proxy SOCKS5</string>
+    <string name="level_port">Porta in ascolto</string>
+    <string name="server_official">Vi collegate direttamente quando si può, altrimenti tramite il server ufficiale di ScreepT. Vede chi parla con chi, quando e da quale indirizzo; mai i messaggi.</string>
+    <string name="server_other">Usi un server scelto da te: %1$s. Si cambia nella modalità Avanzata.</string>
+    <string name="server_off">Il server è spento: fuori casa i contatti potrebbero non trovarti.</string>
+    <string name="server_use">Usa il server</string>
+    <string name="invite_valid_basic">Valido per %1$s, finché ScreepT resta attivo su questo telefono.</string>
+    <string name="keep_days">%1$d giorni</string>
+    <string name="own_lock">Minuti prima di richiederlo (0 = subito)</string>
+    <string name="own_keep">Giorni da conservare (0 = sempre)</string>
+    <string name="own_invite">Minuti a tua scelta</string>
+    <string name="level_lock">Dopo quanto si richiede l\'impronta o il PIN</string>
+    <string name="level_no_share">Il server non dice il tuo indirizzo ai contatti</string>
 </resources>

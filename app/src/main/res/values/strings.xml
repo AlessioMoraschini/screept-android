@@ -90,7 +90,7 @@
     <string name="saved">Saved</string>
     <string name="delete">Delete</string>
     <string name="try_now">Try now</string>
-    <string name="advanced">Advanced options</string>
+    <string name="advanced">More options</string>
     <string name="invite_title">Invite somebody</string>
     <string name="invite_title_group">Invite to “%1$s”</string>
     <string name="invite_text">Show this code to the other person, or send them the text with any app. On the PC they open the Secure chat of ScreepT, press “I received an invite” and paste it. It is good for one person, once.</string>
@@ -129,7 +129,7 @@
     <string name="route_switch">Also through the SCPT Link Server</string>
     <string name="route_off">Direct only: it works on the same Wi-Fi, or if the other side can be reached from the internet (open port, UPnP) or through a relay. Nobody else takes part.</string>
     <string name="route_on">You find each other on mobile data too. The other side must turn it on as well, in the details of this chat. The server cannot read anything, but it knows that your two keys talk and when you are online.</string>
-    <string name="route_no_server">The server is off or not set: see Settings, Connection.</string>
+    <string name="route_no_server">The server is off or not set: see Settings.</string>
     <string name="route_other_missing">The other side has not turned it on yet.</string>
     <string name="request_title">New contact</string>
     <string name="request_text">Somebody used your invite. Before you accept, compare this number with theirs, by voice or in person:</string>
@@ -239,7 +239,7 @@
     <string name="server_bad_url">The server address must begin with http:// or https://</string>
     <string name="server_check_failed">The server answered: %1$s</string>
     <string name="server_busy">The server is busy right now: ScreepT tries again by itself.</string>
-    <string name="away_server_closed">%1$s is not reachable directly, and the server is closed to the public for now (in development): it needs its access code. Without it, use the relay of a friend: both of you write it in Settings, Connection.</string>
+    <string name="away_server_closed">%1$s is not reachable directly, and the server is closed to the public for now (in development): it needs its access code. Without it, use the relay of a friend: both of you write it in Settings (Advanced mode), Connection.</string>
     <string name="away_server_settings">Settings</string>
     <string name="server_status">Status: %1$s</string>
     <string name="lock_now">Lock now and ask for the password</string>
@@ -270,7 +270,7 @@
     <string name="server_unused">Not in use: no chat goes through it.</string>
     <string name="join_wait">Now %1$s must accept you</string>
     <string name="file_not_cleaned">%1$s: its metadata could not be removed, so it was not sent. Turn the option off in the question if you want to send it as it is.</string>
-    <string name="only_proxy_invite">“Only through the proxy” is on: an invite can only go through a relay. Write one in Settings, Connection.</string>
+    <string name="only_proxy_invite">“Only through the proxy” is on: an invite can only go through a relay. Write one in Settings (Advanced mode), Connection.</string>
     <string name="look_title">Appearance</string>
     <string name="look_theme">Theme</string>
     <string name="look_system">As the phone</string>
@@ -347,8 +347,6 @@
     <string name="keep_title">Keep the messages</string>
     <string name="keep_always">Always</string>
     <string name="keep_day">1 day</string>
-    <string name="keep_week">7 days</string>
-    <string name="keep_month">30 days</string>
     <string name="keep_note">Older ones are deleted from this phone only. Groups are not included.</string>
     <string name="keep_confirm">Messages and files older than %1$d hours are deleted from this phone now, and from now on.</string>
     <string name="wipe">Wipe everything…</string>
@@ -389,7 +387,7 @@
     <string name="named_title">An invite for you</string>
     <string name="named_text">%1$s invites you to a chat, through the SCPT Link Server. After you accept, compare the safety number.</string>
     <string name="join_other_server">The invite uses another server: you must both have the same address in the settings of the server.</string>
-    <string name="join_server_problem">The server does not answer. Check your network and the address in Settings, Connection.</string>
+    <string name="join_server_problem">The server does not answer. Check your network and the address in Settings (Advanced mode), Connection.</string>
     <string name="join_nobody_at_server">The server works, but who invited you is not there.\n1. Their chat must be open, with the network on.\n2. The invite may be used or expired: ask for a new one.</string>
     <string name="server_auto">Use it by itself when the direct connection does not work</string>
     <string name="on_server">On the server</string>
@@ -405,7 +403,6 @@
     <string name="safety_chat">Go to the chat</string>
     <string name="server_works">The server works.</string>
     <string name="server_checking">Checking the server…</string>
-    <string name="advanced_note">Relay, proxy and port. Most people never need them.</string>
     <string name="autosave">Changes are saved by themselves.</string>
     <string name="care_fine">Messages can arrive in the background.</string>
     <string name="care_no_notifications">Android does not let ScreepT show notifications.</string>
@@ -463,4 +460,33 @@
     <string name="traffic_over">That is more than the traffic of the day: the files arrive all the same, but slowly. Messages are never slowed down.</string>
     <string name="traffic_note">Tell me the traffic before I send files</string>
     <string name="traffic_where">You always find it in Settings, SCPT Link Server.</string>
+    <string name="level_title">How many settings to see</string>
+    <string name="level_basic">Basic</string>
+    <string name="level_advanced">Advanced</string>
+    <string name="level_nerd">Nerd</string>
+    <string name="level_basic_note">Only the essential. The rest works by itself.</string>
+    <string name="level_advanced_note">Almost everything: battery, privacy, server, relay, invites.</string>
+    <string name="level_nerd_note">Everything: proxy, port, addresses, durations of your own, background diary.</string>
+    <string name="level_hidden">Changed by you and still active, even if not shown in this mode:</string>
+    <string name="level_not_saved">New chats are not saved</string>
+    <string name="level_battery">Battery mode</string>
+    <string name="level_no_presence">Nobody sees when you have the app open</string>
+    <string name="level_no_receipts">Read receipts off</string>
+    <string name="level_no_clean">Photos leave with place, date and camera</string>
+    <string name="level_keep">Old messages are deleted by themselves</string>
+    <string name="level_user">Public user name</string>
+    <string name="level_relay">Relay</string>
+    <string name="level_proxy">SOCKS5 proxy</string>
+    <string name="level_port">Listening port</string>
+    <string name="server_official">You connect directly when you can, otherwise through the official server of ScreepT. It sees who talks to whom, when and from which address; never the messages.</string>
+    <string name="server_other">You use a server of your choice: %1$s. You can change it in the Advanced mode.</string>
+    <string name="server_off">The server is off: away from home your contacts may not find you.</string>
+    <string name="server_use">Use the server</string>
+    <string name="invite_valid_basic">Valid for %1$s, while ScreepT keeps running on this phone.</string>
+    <string name="keep_days">%1$d days</string>
+    <string name="own_lock">Minutes before asking again (0 = at once)</string>
+    <string name="own_keep">Days to keep them (0 = always)</string>
+    <string name="own_invite">Minutes of your choice</string>
+    <string name="level_lock">How long before the fingerprint or PIN is asked again</string>
+    <string name="level_no_share">The server does not tell your address to your contacts</string>
 </resources>

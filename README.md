@@ -26,6 +26,8 @@ Chats, files up to 50 MB, groups (up to 8 people, no files), replies from the no
 proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted, unless you turn that off for a chat. Photos leave without place and date.
 Themes, colours and backgrounds. English and Italian.
 
+**Basic, Advanced, Nerd**: how many settings you see, in the settings and where you invite, join or create a group. It never changes what is set: it only shows more or less.
+
 **Update**: install the new APK over the old one. Key, chats and settings stay. From 0.3.0 the app can do it by itself, if you turn it on
 (Settings, Updates): it looks on GitHub once a day and installs only what has the same signature.
 
@@ -39,7 +41,7 @@ Themes, colours and backgrounds. English and Italian.
 | Mobile data, and the other side can be reached from the internet (open port, UPnP) | Everything: the phone is the one that calls |
 | Mobile data, and the other side is behind a router | Through the SCPT Link Server, by itself (new chats; the older ones as they were set), or through a relay |
 
-Operators do not let anybody call a phone on mobile data: there the server or a relay is needed. The server can be switched off in Settings, Connection.
+Operators do not let anybody call a phone on mobile data: there the server or a relay is needed. The server can be switched off in the settings (Advanced mode).
 To receive messages while closed the app keeps a connection and a permanent notification: there is no push service, so nobody else
 learns when you are written to, but it uses some battery: the settings have three modes, and can turn it off.
 
@@ -68,7 +70,8 @@ La chat sicura di ScreepT sul telefono: da telefono a PC e tra telefoni, cifrata
 non usarla per nulla di critico. È fornita "così com'è", senza garanzie, a tuo rischio. Tutto il codice è aperto: [l'app](https://github.com/AlessioMoraschini/screept-android) e [il motore che cifra](https://github.com/AlessioMoraschini/ScreepT_Repository/tree/master/ScreepT_Crypter).
 Per iniziare: sul PC "Invita qualcuno", sul telefono (stessa Wi-Fi) "Ho un invito" e inquadra il QR, poi confrontate il numero di sicurezza.
 Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Dalla 0.3.0 può farlo da sola, se lo attivi in Impostazioni, Aggiornamenti. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
-Fuori casa, con i dati mobili, le chat nuove passano da sole dal SCPT Link Server quando il collegamento diretto non riesce (si spegne in Impostazioni, Connessione). In alternativa un relay.
+Fuori casa, con i dati mobili, le chat nuove passano da sole dal SCPT Link Server quando il collegamento diretto non riesce (si spegne nelle Impostazioni, modalità Avanzata). In alternativa un relay.
+Le modalità Base, Avanzata e Nerd decidono solo quante impostazioni vedi: passare da una all'altra non cambia nulla di ciò che hai impostato.
 
 ## License
 

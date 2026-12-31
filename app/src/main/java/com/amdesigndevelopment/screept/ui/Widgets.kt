@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,8 +48,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amdesigndevelopment.screept.Files
+import com.amdesigndevelopment.screept.Level
 import com.amdesigndevelopment.screept.Link
 import com.amdesigndevelopment.screept.R
+import com.amdesigndevelopment.screept.Ui
 import screept.crypter.link.LinkQr
 import java.util.Calendar
 import java.util.Date
@@ -121,6 +124,35 @@ fun Toggle(text: String, note: String?, on: Boolean, enabled: Boolean = true, ch
             if (note != null) Hint(note)
         }
         Switch(on, null, enabled = enabled)
+    }
+}
+
+/** How many settings to show, the same choice wherever it is: it changes only what is seen */
+@Composable
+fun LevelPicker(ui: Ui, note: Boolean = false): Level {
+    val level by ui.chat.prefs.levelShown.collectAsState()
+    Column(Modifier.fillMaxWidth()) {
+        if (note) Body(stringResource(R.string.level_title))
+        Options(level, listOf(Level.BASIC to stringResource(R.string.level_basic), Level.ADVANCED to stringResource(R.string.level_advanced),
+            Level.NERD to stringResource(R.string.level_nerd))) { ui.chat.prefs.level = it }
+        if (note) Hint(stringResource(when (level) {
+            Level.BASIC -> R.string.level_basic_note
+            Level.ADVANCED -> R.string.level_advanced_note
+            Level.NERD -> R.string.level_nerd_note
+        }))
+    }
+    return level
+}
+
+/** A number of one's own, besides the ones proposed: it counts only when the button is pressed */
+@Composable
+fun OwnNumber(label: String, value: Int, range: IntRange, set: (Int) -> Unit) {
+    var text by rememberSaveable(value) { mutableStateOf(value.toString()) }
+    val number = text.toIntOrNull()?.takeIf { it in range }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Field(label, text, Modifier.weight(1f), problem = if (number == null) "${range.first}–${range.last}" else null,
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)) { text = it.trim() }
+        Secondary(stringResource(R.string.save), enabled = number != null && number != value) { number?.let(set) }
     }
 }
 

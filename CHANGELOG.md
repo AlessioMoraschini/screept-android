@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.10 - 2026-12-31
+
+> Basic, Advanced or Nerd: you decide how many settings to see.
+
+### New
+- Three modes, in the settings and where you invite, use an invite or create a group. **Basic** shows only the essential, with the official server; **Advanced** almost everything; **Nerd** everything, proxy, port and background diary included.
+- Changing mode changes only what you see: no setting and no data is touched. What you had changed and is hidden goes on working, and the settings list what matters.
+- In the Nerd mode: durations of your own for the invites, for the lock and for how long messages are kept, and the relay of a group while you create it.
+
+### Improved
+- New phones start in Basic. Who already had the app starts in Advanced.
+- In Basic, if the server is off, a button turns it on again.
+
 ## 0.6.9 - 2026-12-31
 
 > Clearer words when the server is not reached, readable with big fonts, and the licenses of the parts inside the app.

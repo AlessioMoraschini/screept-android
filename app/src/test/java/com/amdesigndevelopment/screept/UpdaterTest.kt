@@ -7,6 +7,7 @@ import org.junit.Test
 class UpdaterTest {
     @Test fun versionsAreComparedAsNumbers() {
         assertTrue(Updater.isNewer("0.10.0", "0.9.1"))
+        assertTrue(Updater.isNewer("0.6.10", "0.6.9"))
         assertTrue(Updater.isNewer("1.0", "0.9.9"))
         assertTrue(Updater.isNewer("0.3.0.1", "0.3.0"))
         assertFalse(Updater.isNewer("0.3", "0.3.0"))

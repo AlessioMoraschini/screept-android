@@ -19,6 +19,7 @@ import com.amdesigndevelopment.screept.Battery
 import com.amdesigndevelopment.screept.R
 import com.amdesigndevelopment.screept.Diary
 import com.amdesigndevelopment.screept.Files
+import com.amdesigndevelopment.screept.Level
 import com.amdesigndevelopment.screept.Ui
 import kotlinx.coroutines.delay
 
@@ -79,7 +80,7 @@ fun BackgroundBanner(ui: Ui) {
 
 /** In the settings: how things are, and the button that puts them right */
 @Composable
-fun BackgroundCare(ui: Ui) {
+fun BackgroundCare(ui: Ui, level: Level) {
     val context = LocalContext.current
     val background = (context.applicationContext as App).background
     val care by background.care.collectAsState()
@@ -98,13 +99,15 @@ fun BackgroundCare(ui: Ui) {
         else -> R.string.care_page
     }), Modifier.fillMaxWidth()) { background.open(context, background.settings()) }
     if (!ui.chat.vault.opensAlone) Hint(stringResource(R.string.care_password))
-    if (background.fixedNoticeShown()) {
+    if (level >= Level.ADVANCED && background.fixedNoticeShown()) {
         Hint(stringResource(R.string.notice_fixed_note))
         Secondary(stringResource(R.string.notice_fixed), Modifier.fillMaxWidth()) { background.open(context, background.fixedNotice()) }
     }
     Secondary(stringResource(R.string.care_late), Modifier.fillMaxWidth()) { help = true }
-    Secondary(stringResource(R.string.diary_share), Modifier.fillMaxWidth()) { Files.shareText(context, Diary.text()) }
-    Hint(stringResource(R.string.diary_note))
+    if (level == Level.NERD) {
+        Secondary(stringResource(R.string.diary_share), Modifier.fillMaxWidth()) { Files.shareText(context, Diary.text()) }
+        Hint(stringResource(R.string.diary_note))
+    }
     if (help) Ask(stringResource(R.string.care_late), stringResource(R.string.gap_help), stringResource(R.string.care_page), false, { help = false }) {
         help = false
         background.open(context, background.page())

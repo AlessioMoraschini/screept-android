@@ -152,7 +152,7 @@ fun <T> Options(chosen: T, all: List<Pair<T, String>>, choose: (T) -> Unit) =
     }
 
 @Composable
-private fun Level(title: String, value: Int, range: IntRange, step: Int, change: (Int) -> Unit) {
+private fun Percent(title: String, value: Int, range: IntRange, step: Int, change: (Int) -> Unit) {
     Body("$title: $value%")
     Slider(value.toFloat(), { change((it / step).roundToInt() * step) }, valueRange = range.first.toFloat()..range.last.toFloat(), steps = (range.last - range.first) / step - 1)
 }
@@ -194,13 +194,13 @@ fun AppearanceScreen(ui: Ui) {
                 }
             }
             if (look.backdrop == Backdrop.PICTURE) {
-                Level(stringResource(R.string.look_dim), look.dimPercent, 0..90, 5) { prefs.look = look.copy(dimPercent = it) }
+                Percent(stringResource(R.string.look_dim), look.dimPercent, 0..90, 5) { prefs.look = look.copy(dimPercent = it) }
                 Hint(stringResource(R.string.look_picture_note))
             }
             Heading(stringResource(R.string.look_messages))
             Options(look.shape, listOf(BubbleShape.SQUARE to stringResource(R.string.look_square), BubbleShape.ROUND to stringResource(R.string.look_round),
                 BubbleShape.TAIL to stringResource(R.string.look_tail))) { prefs.look = look.copy(shape = it) }
-            Level(stringResource(R.string.look_text), look.textPercent, 80..150, 5) { prefs.look = look.copy(textPercent = it) }
+            Percent(stringResource(R.string.look_text), look.textPercent, 80..150, 5) { prefs.look = look.copy(textPercent = it) }
             Toggle(stringResource(R.string.look_compact), null, look.compact) { prefs.look = look.copy(compact = it) }
             Secondary(stringResource(R.string.look_reset), Modifier.fillMaxWidth()) { Files.dropWallpaper(context); prefs.look = Look() }
         }

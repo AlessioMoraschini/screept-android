@@ -1,6 +1,8 @@
 package com.amdesigndevelopment.screept
 
+import com.amdesigndevelopment.screept.ui.hidden
 import com.amdesigndevelopment.screept.ui.markup
+import com.amdesigndevelopment.screept.ui.with
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
@@ -28,6 +30,25 @@ class PartsTest {
             assertEquals(raw, R.string.err_unreachable, Problems.textOf(raw))
         assertEquals("ours goes first", R.string.err_inviter, Problems.textOf("Could not connect to the inviter: connect timed out"))
         assertNull(Problems.textOf("HTTP 500"))
+    }
+
+    @Test
+    fun theLevelIsSimpleOnlyOnANewPhone() {
+        assertEquals(Level.BASIC, Level.first(null, true))
+        assertEquals(Level.ADVANCED, Level.first(null, false))
+        for (level in Level.entries) for (new in listOf(true, false)) assertEquals(level, Level.first(level.name, new))
+        assertEquals("a level of another version", Level.ADVANCED, Level.first("WIZARD", false))
+    }
+
+    /** A choice that is hidden goes on working, so it is told; the others are not worth a line */
+    @Test
+    fun hiddenChoicesAreTold() {
+        val all = listOf(Triple(Level.ADVANCED, true, 1), Triple(Level.ADVANCED, false, 2), Triple(Level.NERD, true, 3))
+        assertEquals(listOf(1, 3), hidden(Level.BASIC, all))
+        assertEquals(listOf(3), hidden(Level.ADVANCED, all))
+        assertEquals(emptyList<Int>(), hidden(Level.NERD, all))
+        assertEquals(listOf(10, 30, 45, 60), listOf(10, 30, 60).with(45))
+        assertEquals(listOf(10, 30), listOf(10, 30).with(30))
     }
 
     @Test

@@ -44,6 +44,18 @@ fun Routing(ui: Ui, on: Boolean, change: (Boolean) -> Unit) {
     Toggle(stringResource(R.string.route_switch), stringResource(if (!server) R.string.route_no_server else if (on) R.string.route_on else R.string.route_off), on && server, server, change)
 }
 
+/** Whether a new chat is saved and may use the server. In the simple mode only what is not as usual is shown */
+@Composable
+private fun NewChatOptions(ui: Ui, save: Boolean, viaServer: Boolean, setSave: (Boolean) -> Unit, setServer: (Boolean) -> Unit) {
+    val level by ui.chat.prefs.levelShown.collectAsState()
+    val more = level >= Level.ADVANCED
+    // decided when the mode changes, or a switch would vanish under the finger
+    val showSave = remember(level) { more || !save }
+    val showServer = remember(level) { more || !viaServer }
+    if (showSave) Toggle(stringResource(R.string.save_chat), stringResource(R.string.save_chat_note), save, change = setSave)
+    if (showServer) Routing(ui, viaServer, setServer)
+}
+
 /** The access code of the server, asked where it is missed: it is the one of the settings */
 @Composable
 private fun CodeField(ui: Ui, saved: () -> Unit = {}) {
@@ -185,6 +197,7 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
         groupId != null -> stringResource(R.string.invite_title_group, ui.state.groups[groupId]?.title.orEmpty())
         else -> stringResource(R.string.invite_title)
     }
+    @Composable fun duration(m: Int) = if (m % 60 != 0) stringResource(R.string.invite_minutes, m) else stringResource(R.string.invite_hours, m / 60)
     Page(title, ui::back) {
         if (lost != null) {
             Resync(ui, lost, tried)
@@ -194,6 +207,8 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
                 return@Page
             }
         }
+        val level = LevelPicker(ui) // the invite on the screen stays the same: it may have been sent already
+        val more = level >= Level.ADVANCED
         if (ui.state.socks.isNotEmpty() && !(viaRelay && relay)) Banner(stringResource(R.string.invite_shows_address), true)
         when {
             viaRelay && relay -> Hint(stringResource(R.string.invite_relay_info))
@@ -219,35 +234,39 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
                 Secondary(stringResource(R.string.copy), Modifier.fillMaxWidth(), icon = Icons.Default.ContentCopy) { copy(context, i.text) }
             } else Primary(stringResource(R.string.invite_new), Modifier.fillMaxWidth()) { create() }
         }
-        if (groupId == null && lost == null && ui.state.server.on) InviteByName(ui, minutes) { made, name ->
+        if (more && groupId == null && lost == null && ui.state.server.on) InviteByName(ui, minutes) { made, name ->
             invite?.let(ui.chat::cancel) // the one sent takes its place, as text too
             invite = made
             state = Chat.InviteState.WAITING
             sentTo = name
         }
-        Body(stringResource(R.string.invite_valid))
-        Options(minutes, inviteDurations.map { it to if (it < 60) stringResource(R.string.invite_minutes, it) else stringResource(R.string.invite_hours, it / 60) }) {
-            // not while one is being made, or that one would stay valid with nobody seeing it
-            if (it != minutes && (invite != null || problem != null)) {
-                ui.chat.prefs.inviteMinutes.value = it
-                if (state != Chat.InviteState.USED) create()
+        if (more) {
+            val last = { m: Int ->
+                // not while one is being made, or that one would stay valid with nobody seeing it
+                if (m != minutes && (invite != null || problem != null)) {
+                    ui.chat.prefs.inviteMinutes.value = m
+                    if (state != Chat.InviteState.USED) create()
+                }
             }
-        }
-        Hint(stringResource(R.string.invite_valid_note))
+            Body(stringResource(R.string.invite_valid))
+            Options(minutes, inviteDurations.with(minutes).map { it to duration(it) }, last)
+            if (level == Level.NERD) OwnNumber(stringResource(R.string.own_invite), minutes, 1..inviteDurations.last(), last)
+            Hint(stringResource(R.string.invite_valid_note))
+        } else Hint(stringResource(R.string.invite_valid_basic, duration(minutes)))
         if (lost != null) {
             Secondary(stringResource(R.string.resync_received, lost.name), Modifier.fillMaxWidth(), icon = Icons.Default.QrCodeScanner) { ui.replace(Screen.Join("")) }
             Hint(stringResource(R.string.resync_open_note))
         } else Body(stringResource(R.string.invite_text))
-        Advanced {
+        if (more) {
             if (relay) Toggle(stringResource(R.string.invite_via_relay), null, viaRelay) { viaRelay = it; create() }
             Toggle(stringResource(R.string.invite_by_server), if (ui.state.server.on) null else stringResource(R.string.route_no_server), byServer && ui.state.server.on, ui.state.server.on) {
                 byServer = it
                 if (again != null) ui.chat.setViaServer(again, it) // for that chat, from now on
                 create()
             }
-            Field(stringResource(R.string.invite_address), address) { address = it }
-            Secondary(stringResource(R.string.invite_new)) { create() }
-        }
+            if (level == Level.NERD || address.isNotEmpty()) Field(stringResource(R.string.invite_address), address) { address = it }
+            Secondary(stringResource(R.string.invite_new), Modifier.fillMaxWidth()) { create() }
+        } else if (address.isNotEmpty()) Field(stringResource(R.string.invite_address), address) { address = it } // the next invite uses it
     }
 }
 
@@ -304,6 +323,7 @@ fun JoinScreen(ui: Ui, received: String) {
         }
     }
     Page(stringResource(R.string.join_title), ui::back) {
+        val level = LevelPicker(ui)
         val prompt = stringResource(R.string.join_scan_prompt)
         Primary(stringResource(R.string.join_scan), Modifier.fillMaxWidth(), !busy, Icons.Default.QrCodeScanner) {
             scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false)
@@ -322,12 +342,11 @@ fun JoinScreen(ui: Ui, received: String) {
         val known = if (kind == Pasted.CHAT) remember(text) { ui.chat.alreadyKnown(text) } else null
         if (known != null) Hint(stringResource(R.string.resync_known, known))
         else if (kind == Pasted.CHAT) {
-            Toggle(stringResource(R.string.save_chat), stringResource(R.string.save_chat_note), save) { save = it }
-            Routing(ui, viaServer) { viaServer = it }
+            NewChatOptions(ui, save, viaServer, { save = it }, { viaServer = it })
         }
         if (kind == Pasted.GROUP) {
-            Field(stringResource(R.string.group_my_name), myName) { myName = it }
-            Toggle(stringResource(R.string.group_join_history), stringResource(R.string.group_join_history_note), past) { past = it }
+            if (level >= Level.ADVANCED || myName != ui.state.myName || myName.isBlank()) Field(stringResource(R.string.group_my_name), myName) { myName = it }
+            if (level >= Level.ADVANCED || remember(level) { !past }) Toggle(stringResource(R.string.group_join_history), stringResource(R.string.group_join_history_note), past) { past = it }
         }
         if (kind != Pasted.NOTHING && kind != Pasted.UNKNOWN) {
             Primary(stringResource(when (kind) { Pasted.REQUEST -> R.string.join_check; Pasted.GROUP -> R.string.group_join_go; else -> R.string.join_connect }), Modifier.fillMaxWidth(), !busy) { go() }
@@ -366,8 +385,7 @@ fun RequestDialog(ui: Ui, r: Request) {
                 Body(stringResource(R.string.request_text))
                 SafetyNumber(r.safety)
                 Field(stringResource(R.string.request_name), name) { name = it }
-                Toggle(stringResource(R.string.save_chat), stringResource(R.string.save_chat_note), save) { save = it }
-                Routing(ui, viaServer) { viaServer = it }
+                NewChatOptions(ui, save, viaServer, { save = it }, { viaServer = it })
             }
         })
 }
@@ -462,12 +480,20 @@ private fun GroupDetails(ui: Ui, g: Group, delete: () -> Unit) {
 fun NewGroupScreen(ui: Ui) {
     var name by rememberSaveable { mutableStateOf("") }
     var mine by rememberSaveable { mutableStateOf(ui.state.myName) }
+    var relay by rememberSaveable { mutableStateOf("") }
+    val badRelay = stringResource(R.string.bad_address).takeIf { relay.isNotBlank() && !Chat.isAddress(relay) }
     Page(stringResource(R.string.group_new), ui::back) {
+        val level = LevelPicker(ui)
         Body(stringResource(R.string.group_new_text))
         Field(stringResource(R.string.group_name), name) { name = it.take(60) }
-        Field(stringResource(R.string.group_my_name), mine) { mine = it.take(40) }
-        Primary(stringResource(R.string.create), Modifier.fillMaxWidth(), name.isNotBlank() && mine.isNotBlank()) {
-            ui.chat.createGroup(name.trim(), mine.trim()) { ui.replace(Screen.Talk(it)) }
+        // in the simple mode the name of the profile is enough
+        if (level >= Level.ADVANCED || mine != ui.state.myName || mine.isBlank()) Field(stringResource(R.string.group_my_name), mine) { mine = it.take(40) }
+        if (level == Level.NERD || relay.isNotEmpty()) {
+            Field(stringResource(R.string.group_relay), relay, problem = badRelay) { relay = it }
+            Hint(stringResource(R.string.group_relay_note))
+        }
+        Primary(stringResource(R.string.create), Modifier.fillMaxWidth(), name.isNotBlank() && mine.isNotBlank() && badRelay == null) {
+            ui.chat.createGroup(name.trim(), mine.trim(), relay.trim()) { ui.replace(Screen.Talk(it)) }
         }
     }
 }
