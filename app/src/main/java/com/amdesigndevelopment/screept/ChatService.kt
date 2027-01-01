@@ -127,8 +127,9 @@ class ChatService : Service() {
         if (running !== this) return
         val mode = chat.prefs.battery
         val free = power.isIgnoringBatteryOptimizations(packageName)
-        val letters = chat.hasLetters()
-        val hold = letters && mode == Battery.INSTANT || count > 0 && (mode == Battery.INSTANT || mode == Battery.BALANCED && (oldPeer || power.isDeviceIdleMode && !free))
+        val mail = chat.hasLetters()
+        val letters = mail || chat.waitsForSomebody()
+        val hold = mail && mode == Battery.INSTANT || count > 0 && (mode == Battery.INSTANT || mode == Battery.BALANCED && (oldPeer || power.isDeviceIdleMode && !free))
         if (hold) awake.acquire() else if (awake.isHeld) awake.release()
         val recent = lastOnline != 0L && SystemClock.elapsedRealtime() - lastOnline < RETRY_MILLIS
         // also when the processor is kept awake: some phones freeze the app all the same, and only an alarm gets through
@@ -151,8 +152,9 @@ class ChatService : Service() {
             // in deep sleep the second would not ring at all: this one does, when Android wants (about every 9 minutes at most)
             else if (idle) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this))
             else alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
-        } catch (e: SecurityException) {
-            alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
+        } catch (e: SecurityException) { // Android says that the app is free, and then refuses
+            if (power.isDeviceIdleMode) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, tickIntent(this))
+            else alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "ScreepT:tick", tick, main)
         }
     }
 
@@ -165,6 +167,7 @@ class ChatService : Service() {
             val recent = lastOnline != 0L && SystemClock.elapsedRealtime() - lastOnline < RETRY_MILLIS
             val old = if (count > 0 || recent) !chat.keepAlive() else oldPeer.also { chat.checkMail() }
             main.post { oldPeer = old; arrange() }
+            main.postDelayed({ if (running === this && chat.somebodyCalls()) stayAwake(60_000) }, 7_000)
         }
     }
 
@@ -213,7 +216,7 @@ class ChatService : Service() {
 
     /** Who is at the server may need a minute to meet us: awake until then, but only if there is somebody */
     private fun waitForWho() {
-        main.postDelayed({ if (running === this && chat.somebodyWaits()) stayAwake(60_000) }, 20_000)
+        main.postDelayed({ if (running === this && (chat.somebodyWaits() || chat.somebodyCalls())) stayAwake(60_000) }, 20_000)
     }
 
     companion object {

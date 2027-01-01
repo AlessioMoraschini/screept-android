@@ -1,5 +1,6 @@
 package com.amdesigndevelopment.screept.ui
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -74,6 +75,13 @@ fun ListScreen(ui: Ui) {
 /** What waits for an answer and does not belong to one chat only */
 @Composable
 fun GlobalBanners(ui: Ui) {
+    val context = LocalContext.current
+    for (a in ui.state.awaited.take(2)) {
+        val far = a.until - System.currentTimeMillis() > 12 * 3600_000L
+        val text = stringResource(R.string.awaited, DateUtils.formatDateTime(context, a.until, DateUtils.FORMAT_SHOW_TIME or if (far) DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL else 0))
+        Banner(if (a.group == null) text else a.group + ": " + text, false, stringResource(R.string.cancel) to { ui.chat.stopWaiting(a) })
+    }
+    for (o in ui.state.overInvites.take(2)) Banner((if (o.isEmpty()) "" else "$o: ") + stringResource(R.string.awaited_over), true, stringResource(R.string.close) to { ui.chat.understood(o) })
     for (o in ui.state.offers.take(2)) {
         val text = stringResource(R.string.group_offer, o.who, o.groupName) + if (o.wantsPast) " " + stringResource(R.string.group_offer_past) else ""
         Banner(text, true, stringResource(R.string.reject) to { ui.chat.declineOffer(o) }, stringResource(R.string.accept) to { ui.chat.acceptOffer(o) })

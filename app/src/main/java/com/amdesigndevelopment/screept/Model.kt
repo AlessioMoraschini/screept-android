@@ -33,7 +33,7 @@ data class Msg(
     val deleteName get() = if (file == null) text else LinkFiles.deleteMark(file.name, file.size)
 
     /** On the disk only what is complete */
-    val saveable get() = file == null || (file.done == null && file.error == null)
+    val saveable get() = file == null || (!waiting && file.done == null && file.error == null)
 
     companion object {
         private val next = AtomicLong()
@@ -91,6 +91,9 @@ data class Request(val id: String, val safety: String, val until: Long, val inst
 /** Somebody who found us by our user name on the server and invites us */
 data class Named(val id: String, val user: String, val name: String)
 
+/** An invite of somebody who was not there: it is tried again until [until]. [group] = its name, null for a chat between two */
+data class Awaited(val id: String, val group: String?, val until: Long)
+
 /** Everything the screens show, made anew at every change: the screens never touch the engine */
 data class Snapshot(
     val rows: List<ChatEntry> = emptyList(),
@@ -99,6 +102,9 @@ data class Snapshot(
     val chats: Map<String, List<Msg>> = emptyMap(),
     val offers: List<Offer> = emptyList(),
     val votes: List<Vote> = emptyList(),
+    val awaited: List<Awaited> = emptyList(),
+    /** Invites that were waited for and are of no use any more: the group, or empty */
+    val overInvites: List<String> = emptyList(),
     val myName: String = "",
     val myAvatar: ByteArray? = null,
     val port: Int = 0,

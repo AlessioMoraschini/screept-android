@@ -73,7 +73,7 @@
     <string name="delete_all">Elimina per tutti</string>
     <string name="delete_all_offline">Eliminare per tutti funziona solo se il contatto è online</string>
     <string name="file_too_big">%1$s supera i 50 MB: non inviato</string>
-    <string name="file_offline">%1$s deve essere online per ricevere file</string>
+    <string name="file_offline">%1$s non è online: parte da solo appena torna</string>
     <string name="file_old_peer">%1$s usa una versione di ScreepT che non può ricevere file</string>
     <string name="file_missing">(file non trovato)</string>
     <string name="file_err_too_big">Non ricevuto: supera i 50 MB</string>
@@ -94,14 +94,14 @@
     <string name="invite_title">Invita qualcuno</string>
     <string name="invite_title_group">Invita in “%1$s”</string>
     <string name="invite_text">Mostra questo codice all\'altra persona, o mandale il testo con qualsiasi app. Sul PC apre la Chat sicura di ScreepT, preme “Ho ricevuto un invito” e lo incolla. Vale per una persona, una volta sola.</string>
-    <string name="invite_waiting">In attesa che entri…</string>
+    <string name="invite_waiting">In attesa che entri… Puoi anche chiudere l\'app: l\'invito resta valido, e vi trovate quando l\'avete aperta entrambi.</string>
     <string name="invite_used">Fatto: l\'invito è stato usato.</string>
     <string name="invite_expired">L\'invito è scaduto</string>
     <string name="invite_new">Nuovo invito</string>
     <string name="invite_valid">Valido per</string>
     <string name="invite_minutes">%1$d min</string>
     <string name="invite_hours">%1$d h</string>
-    <string name="invite_valid_note">Funziona solo finché ScreepT resta attivo su questo telefono. Se cambi la durata cambia anche il codice: condividi quello nuovo.</string>
+    <string name="invite_valid_note">Si entra quando ScreepT è attivo su questo telefono: se è chiuso, appena lo riapri. Se cambi la durata cambia anche il codice: condividi quello nuovo.</string>
     <string name="invite_lan">Questo invito funziona sulla stessa Wi-Fi. Con chi è altrove conviene che sia il PC a creare l\'invito.</string>
     <string name="invite_mobile">Sei sui dati mobili: l\'operatore non permette a nessuno di chiamare questo telefono, quindi questo invito non funzionerebbe. Fai creare l\'invito al PC e inquadralo qui, oppure passa alla Wi-Fi.</string>
     <string name="invite_none">Nessuna rete: collegati prima a una Wi-Fi.</string>
@@ -482,7 +482,7 @@
     <string name="server_other">Usi un server scelto da te: %1$s. Si cambia nella modalità Avanzata.</string>
     <string name="server_off">Il server è spento: fuori casa i contatti potrebbero non trovarti.</string>
     <string name="server_use">Usa il server</string>
-    <string name="invite_valid_basic">Valido per %1$s, finché ScreepT resta attivo su questo telefono.</string>
+    <string name="invite_valid_basic">Valido per %1$s. Si entra quando ScreepT è attivo su questo telefono.</string>
     <string name="keep_days">%1$d giorni</string>
     <string name="own_lock">Minuti prima di richiederlo (0 = subito)</string>
     <string name="own_keep">Giorni da conservare (0 = sempre)</string>
@@ -527,4 +527,8 @@
     <string name="colour_colour">Colore</string>
     <string name="undo">Annulla ultimo</string>
     <string name="done">Fatto</string>
+    <string name="file_give_up">Non inviare più</string>
+    <string name="awaited">In attesa che chi ti ha invitato apra la chat. Riprovo da solo fino a: %1$s.</string>
+    <string name="awaited_over">L\'invito che volevi usare non è più valido (scaduto o già usato): chiedine uno nuovo.</string>
+    <string name="awaited_met">%1$s c\'è: ora deve accettarti</string>
 </resources>

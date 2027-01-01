@@ -86,6 +86,22 @@ class Archive(private val dir: File, identity: Identity) {
         text.lines().associate { it.substringBefore('=') to it.substringAfter('=').toLong() }
     } catch (e: Exception) { emptyMap() } // none yet, or damaged: only the colour of the ticks is lost
 
+    /** The files that wait for their contact, by contact: the log has only what left. Their bytes are attachments like the others */
+    fun saveWaiting(files: List<Pair<String, Msg>>) {
+        val to = File(dir, WAITING)
+        if (files.isEmpty()) { to.delete(); return }
+        val tmp = File(dir, "$WAITING.tmp")
+        val text = files.joinToString("\n") { (id, m) -> listOf(id, m.time, m.file!!.size, m.file.blob, m.file.name.replace('\n', ' ')).joinToString("|") }
+        tmp.outputStream().use { seal(key, text.toByteArray(), it) }
+        Files.move(tmp.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    fun loadWaiting(): Map<String, List<Msg>> = try {
+        val text = java.io.ByteArrayOutputStream().also { out -> File(dir, WAITING).inputStream().use { open(key, it, out) } }.toString("UTF-8")
+        text.lines().map { it.split('|', limit = 5) }.filter { it.size == 5 && blobFile(it[3]).isFile }
+            .groupBy({ it[0] }) { Msg(true, it[1].toLong(), "", FileRef(it[4], it[2].toLong(), it[3]), waiting = true) }
+    } catch (e: Exception) { emptyMap() } // none, or damaged
+
     fun delete(contactId: String) = history.delete(contactId)
 
     private fun entry(m: Msg) =
@@ -132,6 +148,7 @@ class Archive(private val dir: File, identity: Identity) {
         private const val PIECE = 512 * 1024
         private const val PASSING = "~"
         private const val MARKS = "read.marks"
+        private const val WAITING = "files.waiting"
 
         /** Each piece carries its number and whether it is the last: pieces cannot be cut, swapped or repeated unseen */
         fun seal(key: ByteArray, data: ByteArray, out: OutputStream) {

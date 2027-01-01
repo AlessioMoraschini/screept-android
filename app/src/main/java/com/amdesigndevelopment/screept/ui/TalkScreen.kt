@@ -394,6 +394,7 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean,
             }
             if (person != null && file?.done == null) {
                 // what still waits would leave anyway: it cannot be taken back
+                if (m.waiting && file != null) item(R.string.file_give_up) { ui.chat.deleteMessage(person.id, m, false) }
                 if (!m.waiting && !m.left) item(R.string.delete_me) { ui.chat.deleteMessage(person.id, m, false) }
                 if (m.mine && file?.error == null && !m.waiting && !m.left && (person.link == Link.ONLINE || person.link == Link.AWAY || person.letters)) item(R.string.delete_all) { ui.chat.deleteMessage(person.id, m, true) }
             }

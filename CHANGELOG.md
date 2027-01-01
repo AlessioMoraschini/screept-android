@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.12 - 2027-01-01
+
+> Files and invites wait for the other person: you do not have to be online together.
+
+### New
+- **Files to who is not online wait and leave by themselves** as soon as the contact is back, also after the app or the phone was restarted. Until then they stay on your phone, encrypted. You can stop one that waits.
+- **Invites wait too**: if who invited you does not have the chat open, the app tries again by itself until the invite expires, and tells you. You can cancel it.
+- **The invites you make stay good after the app is closed**: who got one enters when you open it again.
+
+### Battery and traffic
+- The tries are few, and follow the battery choice: the phone wakes up no more often than it already does for the messages, and a file that waits for more than an hour is looked at every quarter of an hour.
+
+### Fixed
+- In deep sleep some phones could refuse the alarm that looks for messages: now there is a second way.
+
+### Good to know
+- In the chats that are not saved a file waits only while the app is open.
+- For a couple of minutes after the other person closes the app, they can still look online: the file seems still, then it waits.
+- An invite that was already used by somebody else waits until it expires.
+
+*File e inviti aspettano l'altra persona: partono da soli appena torna, anche se nel frattempo chiudi l'app. Gli inviti che crei restano validi anche dopo aver chiuso ScreepT. I tentativi sono pochi e seguono la scelta sulla batteria.*
+
 ## 0.6.11 - 2027-01-01
 
 > Replies, reactions with every emoji, and an editor for photos and videos before they leave.

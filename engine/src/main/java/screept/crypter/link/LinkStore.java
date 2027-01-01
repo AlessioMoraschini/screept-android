@@ -60,6 +60,10 @@ final class LinkStore {
 		boolean trafficNote = true;
 		/** The chats kept on top of the list, in this order: "c" + contact id or "g" + group id */
 		final List<String> favourites = new ArrayList<String>();
+		/** Our invites nobody has used yet, and the user name each was sent to (or empty): they stay good when the app is closed and opened */
+		final java.util.Map<String, String> invites = new java.util.LinkedHashMap<String, String>();
+		/** The invites of others we wait to use. Guarded by itself */
+		final List<LinkWaitingJoin> joins = new ArrayList<LinkWaitingJoin>();
 		/** The addresses of this PC last time: in its network, and the public one when somebody told us. */
 		String ownLocal = "";
 		String ownPublic = "";
@@ -104,6 +108,7 @@ final class LinkStore {
 		for (int f = 0; f < LinkSessionManager.MAX_FAVOURITES && p.getProperty("favourite" + f) != null; f++) {
 			state.favourites.add(p.getProperty("favourite" + f));
 		}
+		loadInvites(p, state);
 		state.serverUrl = p.getProperty("serverUrl", screept.crypter.link.server.LinkServerClient.DEFAULT_URL);
 		state.serverOff = "true".equals(p.getProperty("serverOff"));
 		state.serverCode = p.getProperty("serverCode", "");
@@ -183,6 +188,41 @@ final class LinkStore {
 		return state;
 	}
 
+	private static void loadInvites(Properties p, State state) {
+		for (int i = 0; p.getProperty("invite" + i) != null; i++) {
+			state.invites.put(p.getProperty("invite" + i), p.getProperty("invite" + i + ".name", ""));
+		}
+		for (int i = 0; p.getProperty("join" + i) != null; i++) {
+			String j = "join" + i;
+			try {
+				state.joins.add(LinkJoins.parse(p.getProperty(j), p.getProperty(j + ".me"), "true".equals(p.getProperty(j + ".past")), "true".equals(p.getProperty(j + ".server")),
+						p.getProperty(j + ".note"), longOf(p.getProperty(j + ".since"))));
+			} catch (CryptoException e) {
+				// not worth failing the unlock
+			}
+		}
+	}
+
+	private static void saveInvites(Properties p, State state) {
+		int i = 0;
+		for (java.util.Map.Entry<String, String> e : state.invites.entrySet()) {
+			p.setProperty("invite" + i, e.getKey());
+			p.setProperty("invite" + i++ + ".name", e.getValue());
+		}
+		synchronized (state.joins) {
+			for (i = 0; i < state.joins.size(); i++) {
+				LinkWaitingJoin w = state.joins.get(i);
+				String j = "join" + i;
+				p.setProperty(j, w.text);
+				p.setProperty(j + ".me", w.myName);
+				p.setProperty(j + ".past", String.valueOf(w.wantHistory));
+				p.setProperty(j + ".server", String.valueOf(w.useServer));
+				p.setProperty(j + ".note", w.note);
+				p.setProperty(j + ".since", String.valueOf(w.since));
+			}
+		}
+	}
+
 	void save(State state) throws IOException, CryptoException {
 		Properties p = new Properties();
 		p.setProperty("listenPort", String.valueOf(state.listenPort));
@@ -197,6 +237,7 @@ final class LinkStore {
 		for (int f = 0; f < state.favourites.size(); f++) {
 			p.setProperty("favourite" + f, state.favourites.get(f));
 		}
+		saveInvites(p, state);
 		p.setProperty("ownLocal", state.ownLocal);
 		p.setProperty("ownPublic", state.ownPublic);
 		p.setProperty("serverUrl", state.serverUrl);

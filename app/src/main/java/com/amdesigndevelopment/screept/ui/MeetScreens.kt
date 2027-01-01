@@ -103,7 +103,7 @@ fun NamedDialog(ui: Ui, n: Named) {
         busy = true
         problem = null
         scope.launch {
-            try { ui.go(Screen.Talk(ui.chat.accept(n))) } catch (e: Exception) { problem = Problems.join(context, e, "", ui.chat.transport) ?: Problems.text(context, e.message ?: e.toString()) }
+            try { ui.chat.accept(n)?.let { ui.go(Screen.Talk(it)) } } catch (e: Exception) { problem = Problems.join(context, e, "", ui.chat.transport) ?: Problems.text(context, e.message ?: e.toString()) }
             busy = false
         }
     }, enabled = !busy) { Text(stringResource(R.string.accept), color = colors.accent, fontWeight = FontWeight.Bold) } },
@@ -137,7 +137,7 @@ private fun ColumnScope.Resync(ui: Ui, p: Person, tried: Boolean) {
     if (!online && tried) Body(stringResource(R.string.resync_text, p.name))
 }
 
-/** No more than a day: an invite lives in the memory of the app */
+/** No more than a day: who finds the text of an old invite could use it */
 private val inviteDurations = listOf(10, 30, 60, 6 * 60, 12 * 60, 24 * 60)
 
 @Composable
@@ -299,12 +299,13 @@ fun JoinScreen(ui: Ui, received: String) {
                     Pasted.CHAT -> {
                         val before = ui.chat.alreadyKnown(text) != null
                         val key = ui.chat.join(text, ui.chat.knownViaServer(text) ?: viaServer, save) // a chat we have goes on as it was
+                        if (key == null) { ui.back(); return@launch } // the list says that we wait
                         ui.replace(Screen.Talk(key))
                         if (before) return@launch // the same chat goes on: nobody has to accept anybody
                         // the other side is comparing the number right now, before accepting: show ours, as on the desktop
                         if (!ui.chat.isVerified(key.substring(1))) ui.go(Screen.Safety(key.substring(1)))
                     }
-                    Pasted.GROUP -> ui.replace(Screen.Talk(ui.chat.joinGroup(text.trim(), myName.ifBlank { ui.state.myName }.ifBlank { "?" }, past)))
+                    Pasted.GROUP -> ui.chat.joinGroup(text.trim(), myName.ifBlank { ui.state.myName }.ifBlank { "?" }, past).let { if (it == null) ui.back() else ui.replace(Screen.Talk(it)) }
                     Pasted.REQUEST -> request = ui.chat.readRequest(text)
                     else -> {}
                 }

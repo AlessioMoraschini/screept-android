@@ -73,7 +73,7 @@
     <string name="delete_all">Delete for everybody</string>
     <string name="delete_all_offline">Deleting for everybody works only while the contact is online</string>
     <string name="file_too_big">%1$s is over 50 MB: not sent</string>
-    <string name="file_offline">%1$s must be online to receive files</string>
+    <string name="file_offline">%1$s is not online: it leaves by itself as soon as they are back</string>
     <string name="file_old_peer">%1$s has a version of ScreepT that cannot receive files</string>
     <string name="file_missing">(file not found)</string>
     <string name="file_err_too_big">Not received: over 50 MB</string>
@@ -94,14 +94,14 @@
     <string name="invite_title">Invite somebody</string>
     <string name="invite_title_group">Invite to “%1$s”</string>
     <string name="invite_text">Show this code to the other person, or send them the text with any app. On the PC they open the Secure chat of ScreepT, press “I received an invite” and paste it. It is good for one person, once.</string>
-    <string name="invite_waiting">Waiting for them to come in…</string>
+    <string name="invite_waiting">Waiting for them to come in… You can also close the app: the invite stays good, and you meet when both have it open.</string>
     <string name="invite_used">Done: the invite was used.</string>
     <string name="invite_expired">The invite has expired</string>
     <string name="invite_new">New invite</string>
     <string name="invite_valid">Valid for</string>
     <string name="invite_minutes">%1$d min</string>
     <string name="invite_hours">%1$d h</string>
-    <string name="invite_valid_note">It works only while ScreepT keeps running on this phone. If you change the duration the code changes too: share the new one.</string>
+    <string name="invite_valid_note">They get in when ScreepT is running on this phone: if it is closed, as soon as you open it again. If you change the duration the code changes too: share the new one.</string>
     <string name="invite_lan">This invite works on the same Wi-Fi. With somebody elsewhere it is better that the PC makes the invite.</string>
     <string name="invite_mobile">You are on mobile data: the operator does not let anybody call this phone, so this invite would not work. Let the PC make the invite and scan it here, or go on Wi-Fi.</string>
     <string name="invite_none">No network: connect to a Wi-Fi first.</string>
@@ -482,7 +482,7 @@
     <string name="server_other">You use a server of your choice: %1$s. You can change it in the Advanced mode.</string>
     <string name="server_off">The server is off: away from home your contacts may not find you.</string>
     <string name="server_use">Use the server</string>
-    <string name="invite_valid_basic">Valid for %1$s, while ScreepT keeps running on this phone.</string>
+    <string name="invite_valid_basic">Valid for %1$s. They get in when ScreepT is running on this phone.</string>
     <string name="keep_days">%1$d days</string>
     <string name="own_lock">Minutes before asking again (0 = at once)</string>
     <string name="own_keep">Days to keep them (0 = always)</string>
@@ -527,4 +527,8 @@
     <string name="colour_colour">Colour</string>
     <string name="undo">Undo</string>
     <string name="done">Done</string>
+    <string name="file_give_up">Do not send any more</string>
+    <string name="awaited">Waiting for who invited you to open the chat. It is tried again by itself until %1$s.</string>
+    <string name="awaited_over">The invite you were waiting to use is no longer valid (expired or already used): ask for a new one.</string>
+    <string name="awaited_met">%1$s is there: now they must accept you</string>
 </resources>

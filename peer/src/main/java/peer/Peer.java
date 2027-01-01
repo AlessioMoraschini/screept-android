@@ -101,6 +101,12 @@ public final class Peer implements LinkSessionManager.Events {
 			byte[] data = q.containsKey("path") ? java.nio.file.Files.readAllBytes(new File(q.get("path")).toPath()) : new byte[Integer.parseInt(q.get("size"))];
 			manager.sendFile(c, q.get("name"), data, null);
 			return "sent " + data.length;
+		case "leave": // as the window of the desktop does: it waits for the contact, and calls it
+			final LinkContact to = c;
+			final byte[] waiting = new byte[Integer.parseInt(q.get("size"))];
+			final String as = q.get("name");
+			new Thread(() -> leave(to, as, waiting), "leave").start();
+			return "waiting";
 		case "relay":
 			manager.saveSettings(manager.savedPort(), q.get("address"), "", false);
 			return "ok";
@@ -142,6 +148,32 @@ public final class Peer implements LinkSessionManager.Events {
 			return "bye";
 		default:
 			throw new IOException("Unknown command " + what);
+		}
+	}
+
+	private void leave(LinkContact c, String name, byte[] data) {
+		try {
+			manager.callIn(c, true);
+			for (int tries = 0; tries < 3;) {
+				Thread.sleep(3000);
+				manager.callIn(c, false);
+				if (!c.isHere()) {
+					continue;
+				}
+				try {
+					manager.sendFile(c, name, data, null);
+					say("LEFT " + name);
+					return;
+				} catch (IOException e) {
+					boolean away = "offline".equals(e.getMessage()) || screept.crypter.link.LinkFiles.ERR_OFFLINE.equals(e.getMessage());
+					tries += away ? 0 : 1;
+					say("NOT LEFT " + name + " " + e.getMessage());
+					Thread.sleep(away ? 120000 : 15000);
+				}
+			}
+			say("GAVE UP " + name);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
