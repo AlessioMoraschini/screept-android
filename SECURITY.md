@@ -16,7 +16,7 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
 | A server that is attacked or ordered to talk | No account, no phone number, no push service. The SCPT Link Server is used only when the direct way fails: it carries encrypted data and sees who meets whom, when, and network addresses. It can be switched off |
 | Who finds the phone locked | Files sealed with a key protected by the password; no text in notifications by default; replying needs the phone unlocked |
 | Who looks at the screen or at the recent apps | Screenshots blocked by default; Android is asked not to keep a picture of the last screen (13+) |
-| Metadata in photos | Place, date, camera, thumbnails and original name removed before sending, by default |
+| Metadata in photos and videos | Place, date, camera, thumbnails and original name removed before sending, by default. Of a video only the pictures and the sound are kept: the tracks where phones, cameras and drones write places and movements are wiped |
 
 ## What it does not protect
 
@@ -31,7 +31,8 @@ nobody outside has checked them. **If your life, your freedom or somebody else's
   "Wipe everything" also destroys the Keystore key.
 - **The password.** Who copies the storage can try passwords without limits, slowed only by Argon2id. New keys need 16 characters of four kinds; keys made before 0.6.6 may have 12, with 0.1.0 also 8. A backup file is protected by the same password: who gets the file can try in the same way.
 - **The other side.** Contacts keep their copy. "Keep the messages" and "Delete" act on this phone only; "Delete for everybody" asks, and works only while they are online.
-- **Videos and documents** leave with their metadata.
+- **Documents** leave with their metadata. So does what is inside the pictures themselves: a face, a street sign, a voice.
+- **Replies and reactions** hold the first 100 characters of the message they are about. Deleting that message takes the reactions away, not the words inside a reply.
 - A chat that is not saved keeps nothing on the disk that can be read after the app ends, except the texts **still waiting to leave**: they are in the sealed state of the engine.
 - With an `http://` link server the access code travels in clear.
 

@@ -3,6 +3,7 @@ package com.amdesigndevelopment.screept
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 import screept.crypter.link.LinkFiles
+import screept.crypter.link.LinkQuote
 import screept.crypter.link.LinkSessionManager
 import java.util.concurrent.atomic.AtomicLong
 
@@ -34,7 +35,17 @@ data class Msg(
     /** On the disk only what is complete */
     val saveable get() = file == null || (file.done == null && file.error == null)
 
-    private companion object { val next = AtomicLong() }
+    companion object {
+        private val next = AtomicLong()
+
+        /** For the replies and the reactions, that are texts of a known form */
+        val view = object : LinkQuote.Lines<Msg> {
+            override fun mine(m: Msg) = m.mine
+            override fun author(m: Msg) = m.author
+            override fun text(m: Msg) = m.text
+            override fun file(m: Msg) = m.file?.name
+        }
+    }
 }
 
 /** AWAY = connected, but without the app on the screen: only for show, see [Person.shown] */

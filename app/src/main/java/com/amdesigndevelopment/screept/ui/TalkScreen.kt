@@ -10,11 +10,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
@@ -26,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -35,26 +38,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import screept.crypter.link.LinkQuote
 import screept.crypter.link.LinkSessionManager
 import com.amdesigndevelopment.screept.*
 import com.amdesigndevelopment.screept.R
 import screept.crypter.link.server.LinkServerClient
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun TalkScreen(ui: Ui, key: String) {
@@ -69,6 +85,7 @@ fun TalkScreen(ui: Ui, key: String) {
     var forgetting by remember { mutableStateOf(false) }
     var search by rememberSaveable(key) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    var answering by rememberSaveable(key) { mutableStateOf<Long?>(null) }
 
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -116,14 +133,16 @@ fun TalkScreen(ui: Ui, key: String) {
         }
         val all = if (person != null) ui.state.chats[id].orEmpty() else group!!.lines
         val words = search?.trim().orEmpty()
-        val lines = if (words.isEmpty()) all else remember(all, words) { all.filter { it.text.contains(words, true) || it.file?.name?.contains(words, true) == true } }
+        val fold = remember(all) { LinkQuote.fold(all, Msg.view) }
+        val lines = if (words.isEmpty()) fold.lines else remember(fold, words) { fold.lines.filter { LinkQuote.body(it.text).contains(words, true) || it.file?.name?.contains(words, true) == true } }
+        val writes = group == null || group.canWrite
         Box(Modifier.weight(1f)) { ChatBackdrop(Modifier.matchParentSize()); Column(Modifier.fillMaxSize()) {
             GlobalBanners(ui)
             if (person != null) PersonBanner(ui, person) else GroupBanners(ui, group!!) { deleting = true }
             if (person != null && !person.saved) Pill(stringResource(R.string.not_saved), Icons.Default.VisibilityOff)
-            Lines(ui, key, lines, person) { how = true }
+            Lines(ui, key, lines, fold, person, if (writes) { m -> answering = m.key } else null) { how = true }
         } }
-        Composer(ui, key, person, group == null || group.canWrite)
+        Composer(ui, key, person, writes, answering?.let { to -> fold.lines.firstOrNull { it.key == to } }) { answering = null }
     }
     if (deleting) AskDelete(ui, key) { deleting = false; if (it) ui.back() }
     if (clearing) Ask(stringResource(R.string.clear_chat), stringResource(R.string.clear_chat_text, person?.name.orEmpty()), stringResource(R.string.delete), true, { clearing = false }) { ui.chat.clearChat(id); clearing = false }
@@ -187,12 +206,14 @@ private fun GroupBanners(ui: Ui, g: Group, delete: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, person: Person?, how: () -> Unit) {
+private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, fold: LinkQuote.Folded<Msg>, person: Person?, answer: ((Msg) -> Unit)?, how: () -> Unit) {
     val context = LocalContext.current
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 4 } }
     val newest = lines.lastOrNull()
+    var lit by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(lit) { if (lit != null) { delay(1200); lit = null } }
     // a new line is followed when it is mine or when the end was on the screen; who reads further up is not moved
     val last = remember { arrayOf(newest?.key) }
     LaunchedEffect(newest?.key) {
@@ -209,7 +230,12 @@ private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, person: Per
             val before = lines.getOrNull(lines.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
                 if (before == null || Times.daysAgo(before.time) != Times.daysAgo(m.time)) Pill(Times.day(context, m.time))
-                Bubble(ui, key, m, person, before?.author != m.author || before?.mine != m.mine)
+                Swiped(answer?.let { { it(m) } }, if (lit == m.key) colors.accent.copy(alpha = 0.25f) else Color.Transparent) {
+                    Bubble(ui, key, m, person, before?.author != m.author || before?.mine != m.mine, fold, answer) { to ->
+                        val at = lines.indexOfFirst { it.key == to.key }
+                        if (at >= 0) scope.launch { list.animateScrollToItem(lines.size - 1 - at); lit = to.key }
+                    }
+                }
             }
         }
         item("how") { Pill(stringResource(R.string.notice_encrypted), Icons.Default.Lock, how) }
@@ -230,12 +256,76 @@ private fun Pill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVe
     }
 }
 
+/** Dragged to the right a message is answered; the whole line follows the finger, not only the bubble */
+@Composable
+private fun Swiped(answer: (() -> Unit)?, light: Color, content: @Composable () -> Unit) {
+    val touch = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val shift = remember { Animatable(0f) }
+    val enough = with(LocalDensity.current) { 56.dp.toPx() }
+    val run by rememberUpdatedState(answer)
+    Box(Modifier.fillMaxWidth().background(light, corner).then(if (answer == null) Modifier else Modifier.pointerInput(Unit) {
+        var pulled = 0f
+        fun home() { scope.launch { shift.animateTo(0f) } }
+        detectHorizontalDragGestures({ pulled = 0f }, { if (pulled >= enough) run?.invoke(); home() }, ::home) { change, by ->
+            val before = pulled
+            pulled += by
+            if (pulled > 0) change.consume()
+            if (before < enough && pulled >= enough) touch.performHapticFeedback(HapticFeedbackType.LongPress)
+            scope.launch { shift.snapTo(pulled.coerceIn(0f, enough) + (pulled - enough).coerceAtLeast(0f) * 0.2f) }
+        }
+    })) {
+        if (shift.value > 0) Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(24.dp)
+            .graphicsLayer { alpha = (shift.value / enough).coerceAtMost(1f) }, tint = if (shift.value >= enough) colors.accent else colors.muted)
+        Box(Modifier.offset { IntOffset(shift.value.roundToInt(), 0) }) { content() }
+    }
+}
+
+/** Whose message it is: what a quote says of itself is not believed, only what is here */
+@Composable
+private fun writer(m: Msg?, person: Person?) = when {
+    m == null -> stringResource(R.string.quote)
+    m.mine -> stringResource(R.string.me)
+    else -> m.author ?: person?.name.orEmpty()
+}
+
+@Composable
+private fun QuoteBox(who: String, text: String, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.13f)).height(IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(color))
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(who, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(markup(text), color = colors.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private fun words(m: Msg) = m.file?.let { "📎 " + it.name } ?: LinkQuote.body(m.text).replace('\n', ' ').take(200)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Reactions(ui: Ui, key: String, m: Msg, all: List<LinkQuote.Reaction<Msg>>, enabled: Boolean) {
+    if (all.isEmpty()) return
+    val mine = all.firstOrNull { it.mine }?.emoji
+    FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(4.dp), Arrangement.spacedBy(4.dp)) {
+        for ((emoji, who) in all.groupBy { it.emoji }) {
+            val names = who.map { if (it.mine) stringResource(R.string.me) else it.author ?: ui.state.people[key.drop(1)]?.name.orEmpty() }.joinToString()
+            Row(Modifier.clip(RoundedCornerShape(50)).background(if (emoji == mine) colors.accent.copy(alpha = 0.35f) else colors.muted.copy(alpha = 0.18f))
+                .clickable(enabled) { ui.chat.react(key, m, emoji) }.semantics { contentDescription = "$emoji $names" }.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(emoji, fontSize = 16.sp, color = colors.text)
+                if (who.size > 1 || m.author != null) Text(if (who.size > 2) " ${who.size}" else " $names", fontSize = 12.sp, color = colors.muted, maxLines = 1)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean) {
+private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean, fold: LinkQuote.Folded<Msg>, answer: ((Msg) -> Unit)?, find: (Msg) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     val look = colors.look
     val square = look.shape == BubbleShape.SQUARE
     val group = if (person == null) ui.state.groups[key.drop(1)] else null
@@ -264,7 +354,11 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
             }
             .combinedClickable(onLongClick = { menu = true }) { open() }.padding(horizontal = 12.dp, vertical = if (look.compact) 4.dp else 7.dp)) {
             if (!m.mine && m.author != null && first) Text(m.author, color = Palette.avatar(m.author), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            if (file != null) FileBox(ui, file) else Text(remember(m.text) { markup(m.text) }, color = colors.text, fontSize = 15.sp, lineHeight = 20.sp)
+            val quote = remember(m.text) { if (file == null) LinkQuote.of(m.text) else null }
+            val quoted = fold.quoted[m]
+            if (quote != null) QuoteBox(writer(quoted, person), quoted?.let(::words) ?: quote.snippet, if (quoted?.author != null && !quoted.mine) Palette.avatar(quoted.author) else colors.accent,
+                Modifier.padding(vertical = 4.dp).then(if (quoted != null) Modifier.combinedClickable(onLongClick = { menu = true }) { find(quoted) } else Modifier))
+            if (file != null) FileBox(ui, file) else Text(remember(m.text) { markup(LinkQuote.body(m.text)) }, color = colors.text, fontSize = 15.sp, lineHeight = 20.sp)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 // where it is, in words too: a little clock alone says nothing to who sees it for the first time
                 if (m.mine && (m.waiting || m.left)) Text(stringResource(if (m.waiting) R.string.waiting else R.string.on_server) + "  ", color = if (m.waiting) colors.amber else colors.muted, fontSize = 11.sp)
@@ -278,12 +372,21 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean)
                         Modifier.padding(start = 4.dp).size(if (read) 15.dp else 13.dp), tint = if (read) colors.accent else colors.muted)
                 }
             }
+            Reactions(ui, key, m, fold.reactions(m), answer != null)
         }
+        if (picking) EmojiPicker(ui.chat.prefs, { picking = false }) { picking = false; ui.chat.react(key, m, it) }
         DropdownMenu(menu, { menu = false }, containerColor = colors.field) {
             @Composable fun item(text: Int, run: () -> Unit) = DropdownMenuItem({ Text(stringResource(text)) }, { menu = false; run() })
+            if (answer != null && file?.done == null && file?.error == null) {
+                Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for (e in remember { ui.chat.prefs.emoji.take(5) }) Cell(e, 24) { menu = false; ui.chat.react(key, m, e) }
+                    IconButton({ menu = false; picking = true }) { Icon(Icons.Default.AddReaction, stringResource(R.string.more_emoji), tint = colors.muted) }
+                }
+                item(R.string.reply) { answer(m) }
+            }
             if (file == null) {
-                item(R.string.copy) { copy(context, m.text) }
-                item(R.string.share) { Files.shareText(context, m.text) }
+                item(R.string.copy) { copy(context, LinkQuote.body(m.text)) }
+                item(R.string.share) { Files.shareText(context, LinkQuote.body(m.text)) }
             } else if (ready) {
                 item(R.string.save_as) { saveAs.launch(file.name) }
                 item(R.string.share) { scope.launch { Files.share(context, ui.chat, file) } }
@@ -332,24 +435,34 @@ private fun FileBox(ui: Ui, f: FileRef) {
 }
 
 @Composable
-private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean) {
+private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean, answering: Msg?, answered: () -> Unit) {
     val context = LocalContext.current
     var text by rememberSaveable(key) { mutableStateOf(ui.drafts.remove(key).orEmpty()) }
-    var files by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(answering?.key) { if (answering != null) { focus.requestFocus(); keyboard?.show() } }
+    fun choose(files: List<Uri>) { if (files.isNotEmpty() && person != null) ui.go(Screen.Send(person.id, files)) }
     var attach by remember { mutableStateOf(false) }
     var typingAt by remember { mutableLongStateOf(0L) }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { files = it }
-    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files = it }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { choose(it) }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { choose(it) }
     val group = key[0] == 'g'
     DisposableEffect(key) { onDispose { if (text.isNotEmpty()) ui.drafts[key] = text } }
 
     fun send() {
-        val long = if (group) text.toByteArray().size > Chat.MAX_GROUP_BYTES else text.length > Chat.MAX_TEXT
-        if (long) return Toast.makeText(context, context.getString(R.string.too_long, if (group) Chat.MAX_GROUP_BYTES else Chat.MAX_TEXT), Toast.LENGTH_SHORT).show()
         if (text.isBlank()) return
-        ui.chat.send(key, text)
+        val whole = ui.chat.compose(key, text, answering?.key)
+        val long = if (group) whole.toByteArray().size > Chat.MAX_GROUP_BYTES else whole.length > Chat.MAX_TEXT
+        if (long) return Toast.makeText(context, context.getString(R.string.too_long, if (group) Chat.MAX_GROUP_BYTES else Chat.MAX_TEXT), Toast.LENGTH_SHORT).show()
+        ui.chat.send(key, whole)
+        answered()
         text = ""
         typingAt = 0
+    }
+    if (answering != null) Row(Modifier.fillMaxWidth().background(colors.chatBg).padding(start = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.padding(horizontal = 10.dp).size(22.dp), tint = colors.accent)
+        QuoteBox(writer(answering, person), words(answering), colors.accent, Modifier.weight(1f))
+        IconButton(answered) { Icon(Icons.Default.Close, stringResource(R.string.cancel), tint = colors.muted) }
     }
     Row(Modifier.fillMaxWidth().background(colors.chatBg).padding(8.dp), verticalAlignment = Alignment.Bottom) {
         Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(colors.panel), verticalAlignment = Alignment.Bottom) {
@@ -370,36 +483,13 @@ private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean) {
                     typingAt = 0
                     ui.chat.typing(person.id, false)
                 }
-            }, Modifier.weight(1f).heightIn(min = 48.dp).padding(top = 14.dp, bottom = 14.dp, end = 12.dp), enabled, textStyle = TextStyle(colors.text, 16.sp),
+            }, Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).padding(top = 14.dp, bottom = 14.dp, end = 12.dp), enabled, textStyle = TextStyle(colors.text, 16.sp),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), maxLines = 6, cursorBrush = SolidColor(colors.accent),
                 decorationBox = { inner -> Box { if (text.isEmpty()) Text(stringResource(R.string.type_here), color = colors.muted, fontSize = 16.sp); inner() } })
         }
         FilledIconButton(::send, Modifier.padding(start = 8.dp).size(48.dp), enabled && text.isNotBlank(), colors = IconButtonDefaults.filledIconButtonColors(colors.accent, Color.White, colors.line, colors.muted)) {
             Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), Modifier.size(22.dp))
         }
-    }
-    if (files.isNotEmpty() && person != null) AskSend(ui, person, files) { files = emptyList() }
-}
-
-/** Never sent at the first touch: to whom, how many and, on mobile data, that it costs */
-@Composable
-fun AskSend(ui: Ui, person: Person, files: List<Uri>, done: () -> Unit) {
-    var clean by rememberSaveable { mutableStateOf(ui.chat.prefs.cleanPhotos.on) }
-    val mobile = if (ui.chat.transport == Transport.MOBILE) "\n\n" + stringResource(R.string.send_files_mobile) else ""
-    val note by ui.chat.prefs.trafficNote.flow.collectAsState()
-    val traffic by produceState<LinkServerClient.Traffic?>(null, person.id) { if (note) value = ui.chat.traffic(person.id) }
-    Ask(stringResource(R.string.send_files_to, person.name), files.joinToString("\n") { "• " + ui.chat.nameOf(it) } + mobile, stringResource(R.string.send), false, done, {
-        traffic?.let { t ->
-            val after = t.percent(remember(files) { files.sumOf { ui.chat.sizeOf(it) } })
-            Hint(stringResource(R.string.traffic_send, t.percent(0), after))
-            LinearProgressIndicator({ (after / 100f).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = if (after > 100) colors.amber else colors.accent, trackColor = colors.line)
-            if (after > 100) Text(stringResource(R.string.traffic_over), color = colors.amber, fontSize = 14.sp)
-            Toggle(stringResource(R.string.traffic_note), stringResource(R.string.traffic_where), note) { ui.chat.prefs.trafficNote.on = it }
-        }
-        Toggle(stringResource(R.string.clean_photos), stringResource(R.string.clean_photos_note), clean) { clean = it }
-    }) {
-        ui.chat.sendFiles(person.id, files, clean)
-        done()
     }
 }
 

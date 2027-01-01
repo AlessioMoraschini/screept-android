@@ -98,6 +98,17 @@ class Prefs(context: Context) {
     /** Until when, in seconds, the times the phone closed the app were read */
     val gapSeen = Number("gap_seen", 0)
 
+    /** The last ones used, the newest first */
+    var emoji: List<String>
+        get() = prefs.getString("emoji", null)?.split(' ') ?: listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+        set(value) = prefs.edit { putString("emoji", value.distinct().take(24).joinToString(" ")) }
+    /** Skin colour of the emoji that have one: 0 = yellow, 1..5 */
+    val tone = Number("emoji_tone", 0)
+    /** How photos and videos leave: the last choice. The longest side in pixels (0 = as it is) and the quality in percent (0 = as it is) */
+    val photoSide = Number("photo_side", 0)
+    val photoQuality = Number("photo_quality", 0)
+    val videoSide = Number("video_side", 0)
+
     private val levelFlow = MutableStateFlow(Level.first(prefs.getString("level", null), prefs.all.isEmpty()).also { first ->
         if (!prefs.contains("level")) prefs.edit { putString("level", first.name) } // now: at the next start this phone is no longer new
     })

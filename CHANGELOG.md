@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.11 - 2027-01-01
+
+> Replies, reactions with every emoji, and an editor for photos and videos before they leave.
+
+### New
+- **Replies**: drag a message to the right, or hold it and press Reply. The message you answer to is shown above yours, and a touch on it takes you there.
+- **Reactions**: hold a message and choose an emoji, or open the list with more than 1900 of them (the ones your phone can draw), with the last ones used, the colours of the skin and a search by name in English and Italian. The same emoji again takes it back. In the groups too.
+- **Photos and videos are prepared before they leave**: crop, rotate, mirror, light and colours, drawing on the photos; videos can also be shortened and left without sound.
+- **Size**: original, large, medium or small for the photos, with the quality in Advanced and Nerd; the resolution for the videos. You see how big the file will be. A video over 50 MB is made smaller by itself.
+- **Videos lose place, date, phone and camera too**, as the photos already did. If it cannot be done for a file, that file is not sent and the app says so.
+
+### Good to know
+- Who has an older version sees replies and reactions as texts: the emoji with the first words of the message under it. ScreepT for the PC will show them from the next version.
+- A reply holds the first words of the message it answers to: they stay in the reply also if that message is deleted.
+
+*Rispondi citando: trascina un messaggio verso destra. Reaction con più di 1900 emoji, tenendo premuto un messaggio. Foto e video si ritagliano, ruotano, accorciano, disegnano e alleggeriscono prima dell'invio, e anche i video partono senza luogo, data e telefono. Chi ha una versione vecchia vede risposte e reaction come testo.*
+
 ## 0.6.10 - 2026-12-31
 
 > Basic, Advanced or Nerd: you decide how many settings to see.

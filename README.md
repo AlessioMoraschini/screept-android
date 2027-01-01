@@ -23,7 +23,8 @@ The phone has a key of its own: for your contacts it is one more person. Do not 
 ## What it does
 
 Chats, files up to 50 MB, groups (up to 8 people, no files), replies from the notification, sharing from and to other apps, safety numbers, relay, SOCKS5
-proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted, unless you turn that off for a chat. Photos leave without place and date.
+proxy and the optional SCPT Link Server. Chats are kept on the phone, encrypted, unless you turn that off for a chat. Photos and videos leave without place and date.
+Replies and reactions with every emoji. Before they leave, photos and videos can be cropped, turned, drawn on, shortened and made smaller.
 Themes, colours and backgrounds. English and Italian.
 
 **Basic, Advanced, Nerd**: how many settings you see, in the settings and where you invite, join or create a group. It never changes what is set: it only shows more or less.
@@ -72,6 +73,8 @@ Per iniziare: sul PC "Invita qualcuno", sul telefono (stessa Wi-Fi) "Ho un invit
 Per aggiornare installa il nuovo APK sopra quello vecchio: chiave, chat e impostazioni restano. Dalla 0.3.0 può farlo da sola, se lo attivi in Impostazioni, Aggiornamenti. Se un contatto non si trova più, usa Risincronizza in cima alla chat.
 Fuori casa, con i dati mobili, le chat nuove passano da sole dal SCPT Link Server quando il collegamento diretto non riesce (si spegne nelle Impostazioni, modalità Avanzata). In alternativa un relay.
 Le modalità Base, Avanzata e Nerd decidono solo quante impostazioni vedi: passare da una all'altra non cambia nulla di ciò che hai impostato.
+
+Trascina un messaggio verso destra per rispondere citandolo; tienilo premuto per una reaction. Foto e video si ritagliano, ruotano, accorciano e alleggeriscono prima dell'invio, e partono senza luogo e data.
 
 ## License
 

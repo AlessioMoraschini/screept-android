@@ -97,7 +97,7 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
             val chat = (context.applicationContext as App).chat
             val key = intent.getStringExtra(KEY) ?: return
             if (intent.action == ACTION_REPLY) {
-                RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.let { chat.send(key, it.toString()) }
+                RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.let { chat.send(key, chat.compose(key, it.toString(), null)) }
             }
             chat.markReadFromNotification(key)
         }

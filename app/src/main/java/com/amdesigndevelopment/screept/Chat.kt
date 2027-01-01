@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import screept.crypter.link.LinkBackup
 import screept.crypter.engine.CryptoException
@@ -29,7 +32,9 @@ import screept.crypter.link.LinkFiles
 import screept.crypter.link.LinkGroups
 import screept.crypter.link.LinkInvite
 import screept.crypter.link.LinkNet
+import screept.crypter.link.LinkQuote
 import screept.crypter.link.LinkSessionManager
+import screept.crypter.link.LinkVideo
 import screept.crypter.link.server.LinkServerClient
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -40,6 +45,7 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The chat without a screen: owns the engine of ScreepT ([LinkSessionManager]), listens to it and turns what happens into
@@ -500,6 +506,24 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         act { m -> markSeen(m, key) }
     }
 
+    fun linesOf(key: String): List<Msg> = if (key[0] == 'g') state.value.groups[key.substring(1)]?.lines.orEmpty() else synchronized(lock) { chats[key.substring(1)].orEmpty() }
+
+    /** What will leave: with the words it answers to before it, when it is a reply */
+    fun compose(key: String, text: String, to: Long?): String {
+        val body = text.trim()
+        val lines = if (to == null) emptyList() else linesOf(key)
+        val target = lines.firstOrNull { it.key == to } ?: return LinkQuote.typed(body)
+        return LinkQuote.reply(lines, Msg.view, target, body)
+    }
+
+    /** The same emoji again takes it back */
+    fun react(key: String, to: Msg, emoji: String) {
+        val lines = linesOf(key)
+        val target = lines.firstOrNull { it.key == to.key } ?: return
+        val mine = LinkQuote.fold(lines, Msg.view).reactions(target).firstOrNull { it.mine }
+        LinkQuote.reaction(lines, Msg.view, target, if (mine?.emoji == emoji) LinkQuote.NONE else emoji)?.let { send(key, it) }
+    }
+
     fun send(key: String, text: String) = act { m ->
         val clean = text.trim()
         if (clean.isEmpty()) return@act
@@ -518,32 +542,92 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         scope.launch { manager?.let { m -> contact(m, id)?.let { m.sendTyping(it, on) } } }
     }
 
-    /** @param clean pictures leave without place, date, camera and original name */
-    fun sendFiles(id: String, uris: List<Uri>, clean: Boolean) {
+    /** What is being made ready to leave: which one, and how much of it from 0 to 1. [over] = nothing left to do, [failed] = what did not leave */
+    data class Preparing(val index: Int, val total: Int, val done: Float = 0f, val over: Boolean = false, val failed: List<Uri> = emptyList())
+    val preparing = MutableStateFlow<Preparing?>(null)
+    @Volatile private var stopped = false
+    private val oneAtATime = Mutex()
+    /** Bytes ready and not gone yet */
+    private val leaving = AtomicLong()
+
+    fun stopPreparing() { stopped = true }
+
+    /**
+     * Each one is changed as the user asked, then leaves. It goes on also when the page is not there any more.
+     *
+     * @param clean photos and videos leave without place, date, camera and original name
+     * @return false when nothing can be sent now
+     */
+    fun sendFiles(id: String, files: List<Outgoing>, side: Int, quality: Int, videoSide: Int, clean: Boolean): Boolean {
+        val m = manager ?: return false
+        val c = contact(m, id) ?: return false
+        if (!c.isHere) return false.also { say(R.string.file_offline, c.name()) }
+        if (!c.takesFiles()) return false.also { say(R.string.file_old_peer, c.name()) }
+        stopped = false
+        preparing.value = Preparing(0, files.size)
         scope.launch {
-            for (uri in uris) sendFile(id, uri, clean)
+            val failed = ArrayList<Uri>()
+            for ((i, f) in files.withIndex()) {
+                preparing.value = Preparing(i, files.size)
+                while (leaving.get() > LinkFiles.MAX_FILE_BYTES && !stopped) delay(200) // not all of them in the memory together
+                val ready = if (stopped) null else try {
+                    ready(f, side, quality, videoSide, clean) { preparing.value = Preparing(i, files.size, it); !stopped }
+                } catch (e: Exception) {
+                    if (e is VideoMaker.TooBig) say(R.string.file_too_big, nameOf(f.uri)) else if (!stopped) {
+                        Log.w(TAG, "not prepared", e)
+                        if (f.kind == Media.Kind.VIDEO) say(R.string.video_failed, nameOf(f.uri)) else say(e)
+                    }
+                    null
+                } catch (e: OutOfMemoryError) {
+                    say(R.string.file_too_big, nameOf(f.uri))
+                    null
+                }
+                if (ready == null) failed += f.uri else {
+                    leaving.addAndGet(ready.data.size.toLong())
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { // in line at once: they arrive in the order they were chosen
+                        try { oneAtATime.withLock { withContext(Dispatchers.IO) { sendFile(id, ready.name, ready.data) } } } finally { leaving.addAndGet(-ready.data.size.toLong()) }
+                    }
+                }
+            }
+            preparing.value = Preparing(files.size - 1, files.size, 1f, true, failed)
         }
+        return true
     }
 
-    private suspend fun sendFile(id: String, uri: Uri, clean: Boolean) {
+    /** Null when it cannot leave: the reason was told */
+    private fun ready(f: Outgoing, side: Int, quality: Int, videoSide: Int, clean: Boolean, progress: (Float) -> Boolean): Media.Ready? {
+        val name = nameOf(f.uri)
+        if (f.kind == Media.Kind.VIDEO) {
+            val info = VideoMaker.info(context, f.uri, sizeOf(f.uri))
+            val fresh = if (clean) Media.fresh("video") else name.substringBeforeLast('.')
+            if (info != null && (VideoMaker.encodes(f.edit, videoSide, info) || f.edit.to > 0 || f.edit.mute))
+                return Media.Ready("$fresh.mp4", VideoMaker.make(context, f.uri, info, f.edit, videoSide, LinkFiles.MAX_FILE_BYTES, progress))
+            val whole = read(f.uri) ?: return null.also { say(R.string.file_too_big, name) }
+            if (!clean) return Media.Ready(name, whole)
+            val safe = LinkVideo.clean(whole) ?: return null.also { say(R.string.file_not_cleaned, name) }
+            return Media.Ready(fresh + "." + name.substringAfterLast('.', "mp4"), safe)
+        }
+        val whole = read(f.uri) ?: return null.also { say(R.string.file_too_big, name) }
+        if (f.kind == Media.Kind.PHOTO) return Media.photo(name, whole, f.edit, side, quality, clean) ?: null.also { say(R.string.file_not_cleaned, name) }
+        if (!clean) return Media.Ready(name, whole)
+        return Files.anonymous(name, whole)?.let { Media.Ready(it.first, it.second) } ?: null.also { say(R.string.file_not_cleaned, name) }
+    }
+
+    /** A photo not sent yet, to look at it */
+    fun peek(uri: Uri, side: Int = 1280) = try { read(uri)?.let { Media.decode(it, side) } } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+
+    /** How big a photo would leave: made for real, one at a time */
+    suspend fun trial(uri: Uri, e: Edit, side: Int, quality: Int, clean: Boolean): Long? = trying.withLock {
+        withContext(Dispatchers.Default) {
+            try { read(uri)?.let { Media.photo(nameOf(uri), it, e, side, quality, clean)?.data?.size?.toLong() } } catch (x: Exception) { null } catch (x: OutOfMemoryError) { null }
+        }
+    }
+    private val trying = Mutex()
+
+    private fun sendFile(id: String, name: String, data: ByteArray) {
         val m = manager ?: return
         val c = contact(m, id) ?: return
         val store = archive ?: return
-        var name = nameOf(uri)
-        if (!c.isHere) return say(R.string.file_offline, c.name())
-        if (!c.takesFiles()) return say(R.string.file_old_peer, c.name())
-        val data = try {
-            val whole = read(uri) ?: return say(R.string.file_too_big, name)
-            if (!clean) whole else {
-                val (safeName, safe) = Files.anonymous(name, whole) ?: return say(R.string.file_not_cleaned, name)
-                name = safeName
-                safe
-            }
-        } catch (e: Exception) {
-            return say(e)
-        } catch (e: OutOfMemoryError) {
-            return say(R.string.file_too_big, name)
-        }
         val msg = Msg(true, System.currentTimeMillis(), "", FileRef(LinkFiles.safeName(name), data.size.toLong(), null, done = 0))
         var blob: String? = null
         try {
@@ -603,7 +687,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         removeLine(c, msg.key)
     }
 
-    fun deleteGroupMessage(group: String, msg: Msg, forEverybody: Boolean) = act { m -> msg.line?.let { m.groups().deleteMessage(group, it, forEverybody) } }
+    fun deleteGroupMessage(group: String, msg: Msg, forEverybody: Boolean) = act { m ->
+        val behind = if (forEverybody) emptyList() else linesOf("g$group").let { all -> LinkQuote.fold(all, Msg.view).behind(all.firstOrNull { it.key == msg.key } ?: msg) }
+        for (l in behind) l.line?.let { m.groups().deleteMessage(group, it, false) }
+        msg.line?.let { m.groups().deleteMessage(group, it, forEverybody) }
+    }
 
     fun setSaved(id: String, on: Boolean) = act { m ->
         val c = contact(m, id) ?: return@act
@@ -629,12 +717,18 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     /** Guarded by [lock] */
     private fun keepOnly(c: LinkContact, wanted: (Msg) -> Boolean) {
-        val (left, gone) = chats[c.id()].orEmpty().partition(wanted)
-        if (gone.isEmpty()) return
+        val all = chats[c.id()].orEmpty()
+        val old = all.filterNot(wanted)
+        if (old.isEmpty()) return
+        val gone = (old + reactionsTo(all, old).filterNot { it.waiting }).toSet()
+        val left = all - gone
         chats[c.id()] = left
         if (c.isPersistent) archive?.rewrite(c.id(), left.filter { it.saveable })
         gone.forEach { l -> l.file?.blob?.let { archive?.drop(it) } }
     }
+
+    /** A reaction holds the first words of its message: it goes away with it */
+    private fun reactionsTo(all: List<Msg>, gone: List<Msg>) = LinkQuote.fold(all, Msg.view).let { f -> gone.flatMap(f::behind) }
 
     /** Messages older than the user wants (only the chats between two: the log of a group belongs to all its members) */
     private fun expire() {
@@ -910,7 +1004,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         synchronized(lock) {
             val all = chats[c.id()] ?: return
             val gone = all.firstOrNull { it.key == key } ?: return
-            val left = all - gone
+            val left = all - (reactionsTo(all, listOf(gone)) + gone).toSet()
             chats[c.id()] = left
             if (c.isPersistent) archive?.rewrite(c.id(), left.filter { it.saveable })
             gone.file?.blob?.let { archive?.drop(it) }
@@ -973,7 +1067,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             typingUntil.remove(contact.id())
             val msg = Msg(false, timeMillis, text)
             add(contact, msg)
-            arrived(contact, text, msg)
+            val preview = LinkQuote.preview(text)
+            if (preview.isEmpty() && text.isNotEmpty()) haveRead(contact, listOf(msg)) // a reaction taken back: nothing to look at
+            else arrived(contact, preview, msg)
         }
 
         private fun arrived(contact: LinkContact, preview: String, msg: Msg) {
@@ -1083,7 +1179,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 if (announcedVotes.add(v.key) && !(visible && openKey == key)) notifier.message(key, title, voteText(v), null)
             }
             if (now > before) {
-                m.groups().with(groupIdHex) { it.lastMessage() }?.let { notifier.message(key, title, "${it.author}: ${it.text}", null) }
+                m.groups().with(groupIdHex) { it.lastMessage() }?.let {
+                    val preview = LinkQuote.preview(it.text)
+                    if (preview.isNotEmpty()) notifier.message(key, title, "${it.author}: $preview", null)
+                }
             }
             refresh()
         }
@@ -1150,6 +1249,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         }
     }
 
+    /** Not a reaction taken back */
+    private fun says(m: Msg) = m.file != null || LinkQuote.preview(m.text).isNotEmpty()
+
     private fun publish() {
         val m = manager ?: return
         val favourites = m.favourites()
@@ -1161,12 +1263,12 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val lines = synchronized(lock) { HashMap(chats) }
         val me = context.getString(R.string.me)
         val rows = people.values.map { p ->
-            val last = lines[p.id]?.lastOrNull()
-            ChatEntry("c" + p.id, p.name, false, last?.let { (if (it.mine) "$me: " else "") + (it.file?.let { f -> "📎 " + f.name } ?: it.text.replace('\n', ' ')) }.orEmpty(),
+            val last = lines[p.id]?.lastOrNull(::says)
+            ChatEntry("c" + p.id, p.name, false, last?.let { (if (it.mine) "$me: " else "") + (it.file?.let { f -> "📎 " + f.name } ?: LinkQuote.preview(it.text)) }.orEmpty(),
                 last?.time ?: p.lastSeen, p.unread, p.shown, p.avatar, p.favourite, false, p.queued > 0)
         } + groups.values.map { g ->
-            val last = g.lines.lastOrNull()
-            ChatEntry("g" + g.id, g.title, true, last?.let { (if (it.mine) me else it.author.orEmpty()) + ": " + it.text.replace('\n', ' ') }.orEmpty(),
+            val last = g.lines.lastOrNull(::says)
+            ChatEntry("g" + g.id, g.title, true, last?.let { (if (it.mine) me else it.author.orEmpty()) + ": " + LinkQuote.preview(it.text) }.orEmpty(),
                 last?.time ?: 0, g.unread, Link.OFFLINE, null, g.favourite, g.asks, false)
         }
         _state.value = Snapshot(

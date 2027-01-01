@@ -50,6 +50,7 @@ sealed interface Screen : Parcelable {
     @Parcelize data class Ticket(val group: String) : Screen
     @Parcelize data class Picture(val file: FileRef) : Screen
     @Parcelize data class SendTo(val text: String?, val files: List<Uri>) : Screen
+    @Parcelize data class Send(val person: String, val files: List<Uri>) : Screen
     @Parcelize data object NewGroup : Screen
     @Parcelize data object Profile : Screen
     @Parcelize data object Settings : Screen
@@ -164,6 +165,7 @@ class MainActivity : ComponentActivity() {
                     is Screen.Ticket -> TicketScreen(ui, screen.group)
                     is Screen.Picture -> PictureScreen(ui, screen.file)
                     is Screen.SendTo -> SendToScreen(ui, screen.text, screen.files)
+                    is Screen.Send -> SendScreen(ui, screen.person, screen.files)
                     Screen.NewGroup -> NewGroupScreen(ui)
                     Screen.Profile -> ProfileScreen(ui)
                     Screen.Settings -> SettingsScreen(ui)
