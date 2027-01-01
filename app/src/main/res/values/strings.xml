@@ -72,6 +72,7 @@
     <string name="delete_me">Delete for me</string>
     <string name="delete_all">Delete for everybody</string>
     <string name="delete_all_offline">Deleting for everybody works only while the contact is online</string>
+    <string name="delete_left">It had already left, so it stays here. You can delete it for everybody.</string>
     <string name="file_too_big">%1$s is over 50 MB: not sent</string>
     <string name="file_offline">%1$s is not online: it leaves by itself as soon as they are back</string>
     <string name="file_old_peer">%1$s has a version of ScreepT that cannot receive files</string>

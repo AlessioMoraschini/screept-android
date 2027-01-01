@@ -85,7 +85,8 @@ fun TalkScreen(ui: Ui, key: String) {
     var forgetting by remember { mutableStateOf(false) }
     var search by rememberSaveable(key) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    var answering by rememberSaveable(key) { mutableStateOf<Long?>(null) }
+    var answering by rememberSaveable(key) { mutableStateOf(ui.answers.remove(key)) }
+    DisposableEffect(key) { onDispose { answering?.let { ui.answers[key] = it } } }
 
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,17 +386,16 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean,
                 item(R.string.reply) { answer(m) }
             }
             if (file == null) {
-                item(R.string.copy) { copy(context, LinkQuote.body(m.text)) }
-                item(R.string.share) { Files.shareText(context, LinkQuote.body(m.text)) }
+                item(R.string.copy) { copy(context, if (fold.quoted[m] != null) LinkQuote.body(m.text) else m.text) }
+                item(R.string.share) { Files.shareText(context, if (fold.quoted[m] != null) LinkQuote.body(m.text) else m.text) }
             } else if (ready) {
                 item(R.string.save_as) { saveAs.launch(file.name) }
                 item(R.string.share) { scope.launch { Files.share(context, ui.chat, file) } }
                 item(R.string.open_with) { scope.launch { if (!Files.open(context, ui.chat, file)) Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show() } }
             }
             if (person != null && file?.done == null) {
-                // what still waits would leave anyway: it cannot be taken back
-                if (m.waiting && file != null) item(R.string.file_give_up) { ui.chat.deleteMessage(person.id, m, false) }
-                if (!m.waiting && !m.left) item(R.string.delete_me) { ui.chat.deleteMessage(person.id, m, false) }
+                if (m.waiting) item(R.string.file_give_up) { ui.chat.deleteMessage(person.id, m, false) }
+                if (!m.waiting) item(R.string.delete_me) { ui.chat.deleteMessage(person.id, m, false) }
                 if (m.mine && file?.error == null && !m.waiting && !m.left && (person.link == Link.ONLINE || person.link == Link.AWAY || person.letters)) item(R.string.delete_all) { ui.chat.deleteMessage(person.id, m, true) }
             }
             if (group != null) {

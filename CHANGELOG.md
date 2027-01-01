@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.13 - 2027-01-01
+
+> Corrections for the chats, found by testing it hard.
+
+### Fixed
+- **A text that waits can be stopped**: hold it and choose "Do not send any more".
+- **Delete for everybody takes away the right message** when the same words were written more than once. Who has an older version deletes nothing, instead of the wrong one.
+- **Reactions stay on their message** when another one with the same words is deleted, and in a group two people with the same name no longer take away each other's reactions.
+- A reply keeps the message it answers to when you look at another chat in the meantime.
+- A reaction to a message you no longer have does not count as a new message.
+- Copy and share keep the first line of a text that begins with ">" and is not a reply.
+- A damaged line in a saved chat no longer stops the chats from opening, and the messages after it are read.
+- Files leave as soon as the contact is back, without the two minutes of rest, and keep their place among the messages after a restart.
+- The old addresses of a contact that changes network often no longer pile up: the ones that worked stay, and connecting is quicker.
+- An invite you cancel while it is being tried is really cancelled.
+
+*Correzioni: un testo in attesa si può fermare; "Elimina per tutti" toglie il messaggio giusto anche se le stesse parole sono state scritte più volte; le reazioni restano sul loro messaggio; la risposta conserva la citazione se cambi chat; una riga rovinata non impedisce più di aprire le chat; i file partono appena il contatto torna; i vecchi indirizzi di chi cambia spesso rete non si accumulano più.*
+
 ## 0.6.12 - 2027-01-01
 
 > Files and invites wait for the other person: you do not have to be online together.

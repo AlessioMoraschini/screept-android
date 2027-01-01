@@ -72,6 +72,7 @@
     <string name="delete_me">Elimina per me</string>
     <string name="delete_all">Elimina per tutti</string>
     <string name="delete_all_offline">Eliminare per tutti funziona solo se il contatto è online</string>
+    <string name="delete_left">Era già partito, quindi resta qui. Puoi eliminarlo per tutti.</string>
     <string name="file_too_big">%1$s supera i 50 MB: non inviato</string>
     <string name="file_offline">%1$s non è online: parte da solo appena torna</string>
     <string name="file_old_peer">%1$s usa una versione di ScreepT che non può ricevere file</string>

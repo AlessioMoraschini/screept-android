@@ -178,6 +178,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         if (manager != null) return
         _phase.value = Phase.OPENING
         val began = SystemClock.elapsedRealtime()
+        var opening: LinkSessionManager? = null
         try {
             identity = id
             val store = Archive(vault.dir, id)
@@ -190,6 +191,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             } catch (busy: BindException) {
                 LinkSessionManager(id, file, bind, 0, events)
             }
+            opening = m
+            var whole = true
             synchronized(lock) {
                 readUntil.putAll(store.loadMarks())
                 val held = store.loadWaiting()
@@ -200,11 +203,15 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                     known += c.id()
                     unread[c.id()] = maxOf(c.unread(), unread[c.id()] ?: 0)
                     // what arrived while this was loading is on the disk already
-                    chats[c.id()] = if (c.isPersistent) store.load(c.id()).map { it.copy(read = it.mine && it.time <= (readUntil[c.id()] ?: 0)) } else chats[c.id()].orEmpty()
+                    chats[c.id()] = if (c.isPersistent) (try { store.load(c.id()) } catch (e: Exception) { // one that cannot be read must not close all the others
+                        Log.w(TAG, "Cannot read a chat", e)
+                        whole = false
+                        emptyList()
+                    }).map { it.copy(read = it.mine && it.time <= (readUntil[c.id()] ?: 0)) } else chats[c.id()].orEmpty()
                     if (c.isPersistent) held[c.id()]?.let { chats[c.id()] = (chats[c.id()].orEmpty() + it).sortedBy { l -> l.time } }
                     markWaiting(c, true)
                 }
-                store.sweep(chats.values.flatten().mapNotNull { it.file?.blob }.toSet())
+                if (whole) store.sweep(chats.values.flatten().mapNotNull { it.file?.blob }.toSet())
             }
             for (g in m.groups().ids()) groupUnread[g] = m.groups().unread(g)
             for (j in m.waitingJoins()) if (!j.isGroup) saveChoice[j.contactId()] = j.note() == SAVED
@@ -217,6 +224,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             Log.i(TAG, "Open in ${SystemClock.elapsedRealtime() - began} ms, ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms from the start")
             Unit
         } catch (e: Exception) {
+            manager = null
+            opening?.close()
             archive = null
             _phase.value = Phase.CLOSED
             throw e
@@ -771,7 +780,19 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     fun deleteMessage(id: String, msg: Msg, forEverybody: Boolean) = act { m ->
         val c = contact(m, id) ?: return@act
-        if (forEverybody && !m.sendDelete(c, msg.deleteName)) return@act say(R.string.delete_all_offline)
+        val all = linesOf("c$id")
+        val at = all.indexOfFirst { it.key == msg.key }
+        if (at < 0) return@act
+        val line = all[at]
+        if (forEverybody) { // how many times it was said, from this one on
+            val back = all.drop(at).count { it.mine && !it.waiting && it.file?.done == null && it.file?.error == null && it.deleteName == line.deleteName }
+            if (!m.sendDelete(c, LinkSessionManager.deleteName(line.deleteName, back))) return@act say(R.string.delete_all_offline)
+        } else for (x in reactionsTo(all, listOf(line)) + line) { // what waits for the contact does not leave any more
+            if (!x.mine || x.file != null || !x.waiting && !x.left) continue
+            val back = all.drop(all.indexOfFirst { it.key == x.key }).count { it.mine && it.file == null && it.waiting == x.waiting && it.left == x.left && it.text == x.text }
+            if (x.left) m.hidePosted(c, x.text, back)
+            else if (!m.takeBack(c, x.text, back) && x.key == line.key) return@act say(R.string.delete_left)
+        }
         removeLine(c, msg.key)
     }
 
@@ -1102,7 +1123,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             edit(m).let { d -> d.file?.blob?.let { b -> archive?.let { d.copy(file = d.file.copy(blob = it.move(b, c.isPersistent))) } } ?: d }
         }
         synchronized(lock) {
-            if (c.isPersistent) chats[c.id()]?.firstOrNull { it.key == key && it.saveable }?.let { archive?.append(c.id(), listOf(it)) }
+            val all = chats[c.id()].orEmpty().filter { it.saveable }
+            val line = all.firstOrNull { it.key == key }
+            // what was written while it travelled is on the disk already, and comes after it
+            if (c.isPersistent && line != null) { if (line === all.last()) archive?.append(c.id(), listOf(line)) else archive?.rewrite(c.id(), all) }
         }
     }
 
@@ -1110,7 +1134,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         synchronized(lock) {
             val all = chats[c.id()] ?: return
             val gone = all.firstOrNull { it.key == key } ?: return
-            val left = all - (reactionsTo(all, listOf(gone)) + gone).toSet()
+            val renamed = LinkQuote.without(all, Msg.view, gone) // the reactions to the same words, that count from the end
+            val left = (all - (reactionsTo(all, listOf(gone)) + gone).toSet()).map { l -> renamed[l]?.takeIf { !l.waiting && !l.left }?.let { l.copy(text = it) } ?: l }
             chats[c.id()] = left
             if (c.isPersistent) archive?.rewrite(c.id(), left.filter { it.saveable })
             gone.file?.blob?.let { archive?.drop(it) }
@@ -1140,7 +1165,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val line = contact.state() == LinkContact.State.ONLINE
             if (!line) lined.remove(contact.id())
             if (line) {
-                if (lined.add(contact.id())) told.remove(contact.id()) // a new line: said again
+                if (lined.add(contact.id())) { // a new line: said again, and the files do not rest any more
+                    told.remove(contact.id())
+                    restUntil.remove(contact.id())
+                }
                 ChatService.busy()
                 tellPresence()
                 tellRead()
@@ -1176,7 +1204,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val msg = Msg(false, timeMillis, text)
             add(contact, msg)
             val preview = LinkQuote.preview(text)
-            if (preview.isEmpty() && text.isNotEmpty()) haveRead(contact, listOf(msg)) // a reaction taken back: nothing to look at
+            // a reaction taken back, or to a message that is not here any more: nothing to look at
+            if (preview.isEmpty() && text.isNotEmpty() || LinkQuote.saysNothing(linesOf("c" + contact.id()), Msg.view, msg)) haveRead(contact, listOf(msg))
             else arrived(contact, preview, msg)
         }
 
@@ -1194,7 +1223,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             if (tag.contentEquals(NOT_HERE_TAG)) return presence(contact.id(), false)
             if (wasRead(contact, tag)) return
             val line = synchronized(lock) {
-                chats[contact.id()]?.lastOrNull { !it.mine && it.saveable && LinkSessionManager.textTag(it.deleteName).contentEquals(tag) }
+                val same = HashMap<String, Int>()
+                chats[contact.id()]?.lastOrNull { l ->
+                    !l.mine && l.saveable && LinkSessionManager.textTag(LinkSessionManager.deleteName(l.deleteName, (same[l.deleteName] ?: 0) + 1).also { same.merge(l.deleteName, 1, Int::plus) }).contentEquals(tag)
+                }
             }
             if (line != null) removeLine(contact, line.key)
         }
@@ -1359,7 +1391,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val lines = if (joining) emptyList() else n.messages()
             Group(
                 id, groups.title(id), joining, n.isLeft, !joining && !n.isLeft && n.canWrite(), n.members().map { Member(it.name, it.me) },
-                lines.filter { it.text != null }.map { Msg(it.mine, it.time, it.text, author = it.author, key = it.id.hashCode().toLong() * 31 + it.time, line = it.id) },
+                lines.filter { it.text != null }.map { Msg(it.mine, it.time, it.text, author = it.author, key = it.id.hashCode().toLong() * 31 + it.time, line = it.id, authorId = it.authorId) },
                 lines.count { it.text == null }, groups.unread(id), n.myAdmission()?.let { vote(id, it) }, n.myHistoryRequest()?.let { vote(id, it) },
                 n.relay(), "g$id" in favourites, asks,
                 near.takeIf { it.isNotEmpty() && n.relay().isEmpty() && it.all { p -> p.away } },
@@ -1368,7 +1400,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     }
 
     /** Not a reaction taken back */
-    private fun says(m: Msg) = m.file != null || LinkQuote.preview(m.text).isNotEmpty()
+    private fun says(all: List<Msg>, m: Msg) = m.file != null || LinkQuote.preview(m.text).isNotEmpty() && !LinkQuote.saysNothing(all, Msg.view, m)
 
     private fun publish() {
         val m = manager ?: return
@@ -1381,11 +1413,11 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val lines = synchronized(lock) { HashMap(chats) }
         val me = context.getString(R.string.me)
         val rows = people.values.map { p ->
-            val last = lines[p.id]?.lastOrNull(::says)
+            val last = lines[p.id]?.let { all -> all.lastOrNull { says(all, it) } }
             ChatEntry("c" + p.id, p.name, false, last?.let { (if (it.mine) "$me: " else "") + (it.file?.let { f -> "📎 " + f.name } ?: LinkQuote.preview(it.text)) }.orEmpty(),
                 last?.time ?: p.lastSeen, p.unread, p.shown, p.avatar, p.favourite, false, p.queued > 0 || lines[p.id].orEmpty().any { it.waiting })
         } + groups.values.map { g ->
-            val last = g.lines.lastOrNull(::says)
+            val last = g.lines.lastOrNull { says(g.lines, it) }
             ChatEntry("g" + g.id, g.title, true, last?.let { (if (it.mine) me else it.author.orEmpty()) + ": " + LinkQuote.preview(it.text) }.orEmpty(),
                 last?.time ?: 0, g.unread, Link.OFFLINE, null, g.favourite, g.asks, false)
         }

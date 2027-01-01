@@ -64,6 +64,8 @@ class Ui(val chat: Chat) {
     val stack = mutableStateListOf<Screen>(Screen.Chats)
     /** What was being written in a chat that was left */
     val drafts = HashMap<String, String>()
+    /** The message each of them answers to */
+    val answers = HashMap<String, Long>()
 
     fun go(s: Screen) { stack.add(s); shown() }
     fun replace(s: Screen) { stack.removeAt(stack.lastIndex); go(s) }

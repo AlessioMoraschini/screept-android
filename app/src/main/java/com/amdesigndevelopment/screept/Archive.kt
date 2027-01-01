@@ -36,7 +36,7 @@ class Archive(private val dir: File, identity: Identity) {
     private val passingKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
     private val identityForRewrite = identity
 
-    fun load(contactId: String): List<Msg> = history.load(contactId).map { e ->
+    fun load(contactId: String): List<Msg> = history.lines(contactId).map { e ->
         if (e.isFile) {
             val (blob, size) = e.text.split('|').let { it[0] to (it.getOrNull(1)?.toLongOrNull() ?: 0L) }
             val there = blob.isNotEmpty() && blobFile(blob).isFile
@@ -45,7 +45,7 @@ class Archive(private val dir: File, identity: Identity) {
     }
 
     /** The conversation as it goes in a backup: every attachment with its bytes, one at a time in the memory */
-    fun backup(contactId: String, out: LinkBackup.Lines) = history.load(contactId).forEach { e ->
+    fun backup(contactId: String, out: LinkBackup.Lines) = history.lines(contactId).forEach { e ->
         val blob = e.text.substringBefore('|')
         val data = if (!e.isFile || blob.isEmpty()) null else try {
             java.io.ByteArrayOutputStream().also { copyTo(blob, it) }.toByteArray()
@@ -54,10 +54,12 @@ class Archive(private val dir: File, identity: Identity) {
     }
 
     /** A line of a backup, kept as this phone does */
-    fun restore(contactId: String, e: LinkHistory.Entry) =
-        append(contactId, listOf(Msg(e.mine, e.time, e.text, if (e.isFile) FileRef(e.fileName, e.data?.size?.toLong() ?: 0, e.data?.let { put(it, true) }) else null)))
+    fun restore(contactId: String, e: LinkHistory.Entry) {
+        val data = e.bytes()
+        append(contactId, listOf(Msg(e.mine, e.time, e.text, if (e.isFile) FileRef(e.fileName, data?.size?.toLong() ?: 0, data?.let { put(it, true) }) else null)))
+    }
 
-    fun append(contactId: String, msgs: List<Msg>) = history.append(contactId, msgs.map(::entry), null)
+    fun append(contactId: String, msgs: List<Msg>) { history.append(contactId, msgs.map(::entry), null) }
 
     /** The log without the lines taken out: written apart and moved over the old one, so a crash never loses it */
     fun rewrite(contactId: String, msgs: List<Msg>) {

@@ -28,6 +28,8 @@ data class Msg(
     val key: Long = next.incrementAndGet(),
     /** Its id in the group; null in a chat between two */
     val line: String? = null,
+    /** In a group: two people can have the same name */
+    val authorId: String? = null,
 ) {
     /** What names it when the contact is asked to delete it: the same on both sides */
     val deleteName get() = if (file == null) text else LinkFiles.deleteMark(file.name, file.size)
@@ -44,6 +46,7 @@ data class Msg(
             override fun author(m: Msg) = m.author
             override fun text(m: Msg) = m.text
             override fun file(m: Msg) = m.file?.name
+            override fun who(m: Msg) = m.authorId ?: m.author
         }
     }
 }
