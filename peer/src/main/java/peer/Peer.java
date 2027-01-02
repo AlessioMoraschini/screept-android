@@ -30,6 +30,8 @@ import screept.crypter.link.LinkSessionManager;
  */
 public final class Peer implements LinkSessionManager.Events {
 
+	private static final String NAME = System.getProperty("peer.name", "PC Peer");
+
 	private final List<String> log = new CopyOnWriteArrayList<String>();
 	private final List<LinkGroups.JoinOffer> offers = new CopyOnWriteArrayList<LinkGroups.JoinOffer>();
 	private volatile boolean viaServer;
@@ -50,7 +52,7 @@ public final class Peer implements LinkSessionManager.Events {
 			new LinkRelay("0.0.0.0", relayPort).start();
 		}
 		manager = new LinkSessionManager(Identity.load(key, password), new File(dir, "link_chat.state"), System.getProperty("peer.bind"), port, this);
-		manager.setProfile("PC Peer", null);
+		manager.setProfile(NAME, null);
 		HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", control), 0);
 		http.setExecutor(Executors.newCachedThreadPool());
 		http.createContext("/", exchange -> {
@@ -87,7 +89,7 @@ public final class Peer implements LinkSessionManager.Events {
 			}
 			return sb + "server: " + manager.serverStatus();
 		case "invite":
-			return manager.createInvite(q.containsKey("relay"), hints, 60, q.containsKey("server")).toText();
+			return manager.createInvite(q.containsKey("relay"), hints, q.containsKey("minutes") ? Integer.parseInt(q.get("minutes")) : 60, q.containsKey("server")).toText();
 		case "join":
 			return manager.acceptInvite(body, q.containsKey("server")).name();
 		case "send":
@@ -124,11 +126,11 @@ public final class Peer implements LinkSessionManager.Events {
 			manager.disconnect(c);
 			return "ok";
 		case "group-create":
-			return manager.groups().create(q.get("name"), "PC Peer");
+			return manager.groups().create(q.get("name"), NAME);
 		case "group-invite":
 			return manager.groups().invite(group, false, hints, 60).toText();
 		case "group-join":
-			return manager.groups().join(body, "PC Peer", true).safetyCode;
+			return manager.groups().join(body, NAME, true).safetyCode;
 		case "group-accept":
 			manager.groups().acceptJoin(offers.remove(0));
 			return "ok";

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +69,7 @@ import screept.crypter.link.LinkSessionManager
 import com.amdesigndevelopment.screept.*
 import com.amdesigndevelopment.screept.R
 import screept.crypter.link.server.LinkServerClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -85,8 +87,11 @@ fun TalkScreen(ui: Ui, key: String) {
     var forgetting by remember { mutableStateOf(false) }
     var search by rememberSaveable(key) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    var answering by rememberSaveable(key) { mutableStateOf(ui.answers.remove(key)) }
-    DisposableEffect(key) { onDispose { answering?.let { ui.answers[key] = it } } }
+    var answering by remember(key) { mutableStateOf(ui.chat.draft(key).answers) }
+    fun answer(m: Msg?) { answering = m?.let(::Answered); ui.chat.draft(key, ui.chat.draft(key).copy(answers = answering)) }
+    val givenBack by ui.chat.givenBack.collectAsState()
+    LaunchedEffect(givenBack) { answering = ui.chat.draft(key).answers }
+    BackHandler(search != null) { search = null }
 
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -137,13 +142,15 @@ fun TalkScreen(ui: Ui, key: String) {
         val fold = remember(all) { LinkQuote.fold(all, Msg.view) }
         val lines = if (words.isEmpty()) fold.lines else remember(fold, words) { fold.lines.filter { LinkQuote.body(it.text).contains(words, true) || it.file?.name?.contains(words, true) == true } }
         val writes = group == null || group.canWrite
-        Box(Modifier.weight(1f)) { ChatBackdrop(Modifier.matchParentSize()); Column(Modifier.fillMaxSize()) {
-            GlobalBanners(ui)
-            if (person != null) PersonBanner(ui, person) else GroupBanners(ui, group!!) { deleting = true }
+        BoxWithConstraints(Modifier.weight(1f)) { val room = maxHeight; ChatBackdrop(Modifier.matchParentSize()); Column(Modifier.fillMaxSize()) {
+            Notices(room) {
+                GlobalBanners(ui)
+                if (person != null) PersonBanner(ui, person) else GroupBanners(ui, group!!) { deleting = true }
+            }
             if (person != null && !person.saved) Pill(stringResource(R.string.not_saved), Icons.Default.VisibilityOff)
-            Lines(ui, key, lines, fold, person, if (writes) { m -> answering = m.key } else null) { how = true }
+            Lines(ui, key, lines, fold, person, if (writes) ::answer else null) { how = true }
         } }
-        Composer(ui, key, person, writes, answering?.let { to -> fold.lines.firstOrNull { it.key == to } }) { answering = null }
+        Composer(ui, key, person, writes, answering?.find(fold.lines)) { answer(null) }
     }
     if (deleting) AskDelete(ui, key) { deleting = false; if (it) ui.back() }
     if (clearing) Ask(stringResource(R.string.clear_chat), stringResource(R.string.clear_chat_text, person?.name.orEmpty()), stringResource(R.string.delete), true, { clearing = false }) { ui.chat.clearChat(id); clearing = false }
@@ -218,6 +225,7 @@ private fun ColumnScope.Lines(ui: Ui, key: String, lines: List<Msg>, fold: LinkQ
     // a new line is followed when it is mine or when the end was on the screen; who reads further up is not moved
     val last = remember { arrayOf(newest?.key) }
     LaunchedEffect(newest?.key) {
+        if (newest?.key == last[0]) return@LaunchedEffect // back from another page: nothing new, and the place is kept
         // the list keeps still the line on the screen: when many arrive together, that line is now as many places further up
         val before = lines.indexOfLast { it.key == last[0] }
         val arrived = if (before < 0) 0 else lines.size - 1 - before
@@ -334,19 +342,18 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean,
     val file = m.file
     val ready = file?.blob != null && file.done == null && file.error == null
     val noApp = stringResource(R.string.no_app)
-    val saved = stringResource(R.string.saved_file)
     val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(Files.mime(file?.name.orEmpty()))) { to ->
         val blob = file?.blob
-        if (to != null && blob != null) scope.launch {
-            val answer = try { context.contentResolver.openOutputStream(to)!!.use { ui.chat.copyFile(blob, it) }; saved } catch (e: Exception) { e.message }
-            Toast.makeText(context, answer, Toast.LENGTH_SHORT).show()
+        if (to != null && blob != null) ui.chat.saveFile(blob, to)
+    }
+    /** Gives a copy to another app. The file may be damaged, the phone full, the app not there */
+    fun lend(give: suspend () -> Boolean) {
+        scope.launch {
+            val problem = try { if (give()) null else noApp } catch (e: CancellationException) { throw e } catch (e: Exception) { Problems.text(context, e.message ?: e.toString()) }
+            if (problem != null) Toast.makeText(context, problem, Toast.LENGTH_SHORT).show()
         }
     }
-    fun open() {
-        if (ready && file.isImage) ui.go(Screen.Picture(file)) else if (ready) scope.launch {
-            if (!Files.open(context, ui.chat, file)) Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show()
-        }
-    }
+    fun open() { if (ready && file.isImage) ui.go(Screen.Picture(file)) else if (ready) lend { Files.open(context, ui.chat, file) } }
     Box(Modifier.fillMaxWidth().padding(top = if (look.compact) (if (first) 4.dp else 1.dp) else if (first) 8.dp else 3.dp), if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(min = 72.dp, max = 310.dp).clip(bubbleShape(look, m.mine, first)).background(if (m.mine) colors.bubbleOut else colors.bubbleIn)
             .drawBehind { // the thin bar of the desktop bubbles, on the side of who writes
@@ -390,8 +397,8 @@ private fun Bubble(ui: Ui, key: String, m: Msg, person: Person?, first: Boolean,
                 item(R.string.share) { Files.shareText(context, if (fold.quoted[m] != null) LinkQuote.body(m.text) else m.text) }
             } else if (ready) {
                 item(R.string.save_as) { saveAs.launch(file.name) }
-                item(R.string.share) { scope.launch { Files.share(context, ui.chat, file) } }
-                item(R.string.open_with) { scope.launch { if (!Files.open(context, ui.chat, file)) Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show() } }
+                item(R.string.share) { lend { Files.share(context, ui.chat, file); true } }
+                item(R.string.open_with) { lend { Files.open(context, ui.chat, file) } }
             }
             if (person != null && file?.done == null) {
                 if (m.waiting) item(R.string.file_give_up) { ui.chat.deleteMessage(person.id, m, false) }
@@ -422,6 +429,7 @@ private fun FileBox(ui: Ui, f: FileRef) {
                     "too_big" -> R.string.file_err_too_big
                     "busy" -> R.string.file_err_busy
                     "damaged" -> R.string.file_err_damaged
+                    Chat.FULL -> R.string.file_err_full
                     "offline" -> R.string.file_err_offline
                     "old_peer" -> R.string.file_err_old_peer
                     else -> R.string.file_err_interrupted
@@ -438,7 +446,11 @@ private fun FileBox(ui: Ui, f: FileRef) {
 @Composable
 private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean, answering: Msg?, answered: () -> Unit) {
     val context = LocalContext.current
-    var text by rememberSaveable(key) { mutableStateOf(ui.drafts.remove(key).orEmpty()) }
+    var text by remember(key) { mutableStateOf(ui.chat.draft(key).text) }
+    val givenBack by ui.chat.givenBack.collectAsState()
+    LaunchedEffect(givenBack) { text = ui.chat.draft(key).text }
+    fun write(now: String) { text = now; ui.chat.draft(key, ui.chat.draft(key).copy(text = now)) }
+    fun tooLong() = Toast.makeText(context, context.getString(R.string.too_long, if (key[0] == 'g') Chat.MAX_GROUP_BYTES else Chat.MAX_TEXT), Toast.LENGTH_SHORT).show()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(answering?.key) { if (answering != null) { focus.requestFocus(); keyboard?.show() } }
@@ -448,16 +460,15 @@ private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean, ans
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { choose(it) }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { choose(it) }
     val group = key[0] == 'g'
-    DisposableEffect(key) { onDispose { if (text.isNotEmpty()) ui.drafts[key] = text } }
 
     fun send() {
         if (text.isBlank()) return
         val whole = ui.chat.compose(key, text, answering?.key)
-        val long = if (group) whole.toByteArray().size > Chat.MAX_GROUP_BYTES else whole.length > Chat.MAX_TEXT
-        if (long) return Toast.makeText(context, context.getString(R.string.too_long, if (group) Chat.MAX_GROUP_BYTES else Chat.MAX_TEXT), Toast.LENGTH_SHORT).show()
-        ui.chat.send(key, whole)
+        if (ui.chat.tooLong(key, whole)) return tooLong()
+        val typed = ui.chat.draft(key).copy(text = text)
         answered()
-        text = ""
+        write("")
+        ui.chat.send(key, whole, typed) // last: when it cannot leave, it comes back in the box
         typingAt = 0
     }
     if (answering != null) Row(Modifier.fillMaxWidth().background(colors.chatBg).padding(start = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -475,7 +486,8 @@ private fun Composer(ui: Ui, key: String, person: Person?, enabled: Boolean, ans
                 }
             } else Spacer(Modifier.width(14.dp))
             BasicTextField(text, {
-                text = it
+                if (it.length > Chat.MAX_TEXT && it.length > text.length) return@BasicTextField tooLong() // it could not leave, and the page would stop answering
+                write(it)
                 val now = System.currentTimeMillis()
                 if (person != null && it.isNotEmpty() && now - typingAt > 3000) {
                     typingAt = now
@@ -503,7 +515,8 @@ fun copy(context: Context, text: String) {
 
 @Composable
 fun PictureScreen(ui: Ui, file: FileRef) {
-    val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file.blob) { value = Files.picture(ui.chat, file.blob!!, 3000)?.asImageBitmap() }
+    var bad by remember(file.blob) { mutableStateOf(false) }
+    val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file.blob) { value = Files.picture(ui.chat, file.blob!!, 3000)?.asImageBitmap(); bad = value == null }
     var zoom by remember { mutableFloatStateOf(1f) }
     var shift by remember { mutableStateOf(Offset.Zero) }
     val touch = rememberTransformableState { z, pan, _ ->
@@ -512,6 +525,7 @@ fun PictureScreen(ui: Ui, file: FileRef) {
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         picture?.let { Image(it, file.name, Modifier.fillMaxSize().transformable(touch).graphicsLayer(zoom, zoom, translationX = shift.x, translationY = shift.y), contentScale = ContentScale.Fit) }
+        if (bad) Text(stringResource(R.string.picture_bad), Modifier.align(Alignment.Center).padding(24.dp), color = Color.White)
         IconButton(ui::back, Modifier.safeDrawingPadding()) { Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White) }
     }
 }

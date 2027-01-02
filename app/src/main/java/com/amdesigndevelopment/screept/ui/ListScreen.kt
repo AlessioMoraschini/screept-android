@@ -1,6 +1,7 @@
 package com.amdesigndevelopment.screept.ui
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,6 +33,7 @@ import com.amdesigndevelopment.screept.R
 fun ListScreen(ui: Ui) {
     val s = ui.state
     var search by rememberSaveable { mutableStateOf("") }
+    BackHandler(search.isNotEmpty()) { search = "" }
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
         Bar("ScreepT", null) {
             IconButton({ ui.go(Screen.Profile) }) { Avatar(s.myName, "me", s.myAvatar, 30.dp) }
@@ -44,19 +46,26 @@ fun ListScreen(ui: Ui) {
                 Secondary(stringResource(R.string.invite), Modifier.weight(1f), icon = Icons.Default.QrCode2) { ui.go(Screen.Invite(null, null)) }
             }
         }
-        UpdateBanner(ui)
-        BackgroundBanner(ui)
-        GlobalBanners(ui)
-        if (s.rows.isEmpty()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.start_title), color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(html(stringResource(R.string.welcome_steps)), color = colors.text, fontSize = 15.sp, lineHeight = 22.sp)
-            }
-        } else {
-            // few chats are seen at a glance
-            if (s.rows.size > 6 || search.isNotEmpty()) Field(stringResource(R.string.search), search, Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)) { search = it }
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                items(s.rows.filter { search.isBlank() || it.title.contains(search.trim(), true) }, { it.key }) { ChatRow(ui, it) }
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val room = maxHeight
+            Column(Modifier.fillMaxSize()) {
+                Notices(room) {
+                    GlobalBanners(ui) // first who waits for an answer
+                    UpdateBanner(ui)
+                    BackgroundBanner(ui)
+                }
+                if (s.rows.isEmpty()) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp)) {
+                        Text(stringResource(R.string.start_title), color = colors.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(html(stringResource(R.string.welcome_steps)), color = colors.text, fontSize = 15.sp, lineHeight = 22.sp)
+                    }
+                } else {
+                    // few chats are seen at a glance
+                    if (s.rows.size > 6 || search.isNotEmpty()) Field(stringResource(R.string.search), search, Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)) { search = it }
+                    LazyColumn(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                        items(s.rows.filter { search.isBlank() || it.title.contains(search.trim(), true) }, { it.key }) { ChatRow(ui, it) }
+                    }
+                }
             }
         }
         TextButton({ ui.go(Screen.NewGroup) }, Modifier.padding(horizontal = 6.dp)) {

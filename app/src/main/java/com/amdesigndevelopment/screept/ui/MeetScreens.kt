@@ -1,6 +1,8 @@
 package com.amdesigndevelopment.screept.ui
 
+import android.Manifest
 import android.content.ClipboardManager
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.amdesigndevelopment.screept.*
 import com.amdesigndevelopment.screept.R
 import com.google.zxing.client.android.Intents
@@ -76,6 +79,7 @@ private fun InviteByName(ui: Ui, minutes: Int, sent: (Chat.Invite, String) -> Un
     var code by remember { mutableStateOf(false) }
     Field(stringResource(R.string.invite_name), name) { name = it.trim(); problem = null }
     Secondary(stringResource(R.string.invite_name_go), Modifier.fillMaxWidth(), name.isNotEmpty() && !busy) {
+        if (busy) return@Secondary
         busy = true
         problem = null
         scope.launch {
@@ -100,6 +104,7 @@ fun NamedDialog(ui: Ui, n: Named) {
     var problem by remember(n) { mutableStateOf<String?>(null) }
     val who = if (n.name.isEmpty() || n.name.equals(n.user, true)) n.user else "${n.user} (${n.name})"
     AlertDialog({}, { TextButton({
+        if (busy) return@TextButton
         busy = true
         problem = null
         scope.launch {
@@ -163,7 +168,12 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
     val wasOnline = remember { lost?.link == Link.ONLINE }
     var tried by rememberSaveable { mutableStateOf(again == null) }
 
+    var making by remember { mutableStateOf(false) }
+    var another by remember { mutableStateOf(false) }
+
     fun create() {
+        if (making) { another = true; return } // two together: one would stay valid with nobody seeing it
+        making = true
         invite?.let(ui.chat::cancel)
         invite = null
         sentTo = null
@@ -173,6 +183,8 @@ fun InviteScreen(ui: Ui, groupId: String?, again: String?) {
                 state = Chat.InviteState.WAITING
                 problem = null
             } catch (e: Exception) { problem = Problems.text(context, e.message ?: e.toString()) }
+            making = false
+            if (another) { another = false; create() }
         }
     }
     LaunchedEffect(tried) {
@@ -290,6 +302,7 @@ fun JoinScreen(ui: Ui, received: String) {
     if (kind == Pasted.GROUP && group == null) kind = Pasted.UNKNOWN
 
     fun go() {
+        if (busy) return // a second touch comes before the button is off
         busy = true
         problem = null
         needsCode = false
@@ -317,7 +330,9 @@ fun JoinScreen(ui: Ui, received: String) {
             busy = false
         }
     }
+    var noCamera by rememberSaveable { mutableStateOf(false) }
     val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
+        noCamera = result.contents == null && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
         result.contents?.let {
             text = Pasted.find(it)
             if (Pasted.of(text) == Pasted.CHAT) go() // the camera was the choice: nothing else to ask
@@ -328,8 +343,11 @@ fun JoinScreen(ui: Ui, received: String) {
         val prompt = stringResource(R.string.join_scan_prompt)
         Primary(stringResource(R.string.join_scan), Modifier.fillMaxWidth(), !busy, Icons.Default.QrCodeScanner) {
             scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false)
-                .addExtra(Intents.Scan.SCAN_TYPE, Intents.Scan.NORMAL_SCAN))
+                .addExtra(Intents.Scan.SCAN_TYPE, Intents.Scan.NORMAL_SCAN)
+                // its own text says that the camera is broken: ours says what to do
+                .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false))
         }
+        if (noCamera) Text(stringResource(R.string.no_camera), color = colors.amber)
         Secondary(stringResource(R.string.join_paste), Modifier.fillMaxWidth(), !busy, Icons.Default.ContentPaste) {
             text = Pasted.find(context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
         }
@@ -493,8 +511,11 @@ fun NewGroupScreen(ui: Ui) {
             Field(stringResource(R.string.group_relay), relay, problem = badRelay) { relay = it }
             Hint(stringResource(R.string.group_relay_note))
         }
-        Primary(stringResource(R.string.create), Modifier.fillMaxWidth(), name.isNotBlank() && mine.isNotBlank() && badRelay == null) {
-            ui.chat.createGroup(name.trim(), mine.trim(), relay.trim()) { ui.replace(Screen.Talk(it)) }
+        var made by remember { mutableStateOf(false) } // two quick touches would make two
+        Primary(stringResource(R.string.create), Modifier.fillMaxWidth(), name.isNotBlank() && mine.isNotBlank() && badRelay == null && !made) {
+            if (made) return@Primary
+            made = true
+            ui.chat.createGroup(name.trim(), mine.trim(), relay.trim()) { if (it == null) made = false else ui.replace(Screen.Talk(it)) }
         }
     }
 }

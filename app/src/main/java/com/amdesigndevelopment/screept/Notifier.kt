@@ -16,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
+import kotlin.concurrent.thread
 
 class Notifier(private val context: Context, private val prefs: Prefs) {
 
@@ -61,7 +62,7 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
 
     @SuppressLint("MissingPermission") // [allowed]
     fun update(version: String) {
-        if (allowed) manager.notify("update", MESSAGE_ID, base(context.getString(R.string.update_ready, version))
+        if (allowed) manager.notify(UPDATE, MESSAGE_ID, base(context.getString(R.string.update_ready, version))
             .setCategory(NotificationCompat.CATEGORY_STATUS).setSilent(true).setContentIntent(open(null)).build())
     }
 
@@ -70,6 +71,19 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         // with the app open the list already shows it: a banner would cover the bar of the chat being read
         .setSilent((context.applicationContext as App).visible)
+
+    /** An answer that could not leave: its text waits in the box of the chat */
+    @SuppressLint("MissingPermission") // [allowed]
+    fun notSent(key: String, why: String) {
+        if (allowed) manager.notify(key, MESSAGE_ID, base(context.getString(R.string.app_name)).setContentText(why)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(why)).setContentIntent(open(key)).build())
+    }
+
+    /** The chat was locked: nothing of it stays on the screen of the phone */
+    @Synchronized fun clear() {
+        lines.clear()
+        for (n in context.getSystemService(NotificationManager::class.java).activeNotifications) if (n.id == MESSAGE_ID && n.tag != UPDATE) manager.cancel(n.tag, n.id)
+    }
 
     @Synchronized fun cancel(key: String) {
         lines.remove(key)
@@ -96,10 +110,11 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
         override fun onReceive(context: Context, intent: Intent) {
             val chat = (context.applicationContext as App).chat
             val key = intent.getStringExtra(KEY) ?: return
-            if (intent.action == ACTION_REPLY) {
-                RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.let { chat.send(key, chat.compose(key, it.toString(), null)) }
+            val text = if (intent.action == ACTION_REPLY) RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY)?.toString() else null
+            val work = goAsync() // Android may have started the app only for this: the chat has to be opened first
+            thread {
+                try { chat.fromNotification(key, text) } finally { work.finish() }
             }
-            chat.markReadFromNotification(key)
         }
     }
 
@@ -109,6 +124,7 @@ class Notifier(private val context: Context, private val prefs: Prefs) {
         const val ACCENT = 0xFF2FB5A8.toInt()
         private const val MESSAGES = "messages"
         private const val MESSAGE_ID = 2
+        private const val UPDATE = "update"
         private const val REPLY = "reply"
         private const val ACTION_REPLY = "screept.REPLY"
         private const val ACTION_READ = "screept.READ"

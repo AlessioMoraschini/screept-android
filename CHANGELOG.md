@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.14 - 2027-01-02
+
+> What you write is no longer lost: many corrections for when the app is closed, locked or the phone is full.
+
+### Fixed
+- **What you are writing stays**: in the saved chats and in the groups the text in the box, and the message it answers to, are still there after the app or the phone was closed. They are kept encrypted.
+- **A reply from the notification is no longer lost** when the app was closed or the chat is locked: it leaves, or a notification tells you that it did not.
+- A text that cannot leave goes back in the box, instead of looking sent.
+- A text shared from another app is added to what you were writing, it does not take its place. Shared together with a photo, it waits in the box of that chat.
+- **When the phone is full** the messages keep leaving and arriving, you are told, and the chat is saved as soon as there is space.
+- A saved chat that cannot be read is never overwritten, and can be emptied.
+- If the chat cannot open by itself, the page of the password says why: before, a bar went on for ever.
+- The backup, and the files you save elsewhere, are finished also if you leave the page. One that fails does not leave half a file.
+- "Lock now" also takes away the notifications, and the chat does not open again by itself.
+- With the PIN or the fingerprint, leaving the app while it asks no longer makes you open it twice.
+- Two quick touches no longer make two keys or two groups.
+- Without the permission for the camera you are told what to do, instead of reading that the camera is broken.
+- Very long texts no longer freeze the page, and a damaged picture no longer closes the app.
+- The notices leave room for the chats, also on small screens and with large letters. The lists keep their place when you come back.
+- On Android 8 the keyboard no longer comes up by itself.
+- Screen readers say the colours and the widths of the drawing.
+
+*Correzioni: ciò che stai scrivendo resta nella casella anche se l'app o il telefono si chiudono; la risposta dalla notifica non si perde più; un testo che non può partire torna nella casella; con il telefono pieno i messaggi continuano a partire e ad arrivare, e la chat si salva appena c'è spazio; il testo condiviso insieme a una foto non si perde; backup e salvataggi finiscono anche se lasci la pagina; con PIN o impronta non serve più aprire l'app due volte; senza il permesso della fotocamera ti dice cosa fare.*
+
 ## 0.6.13 - 2027-01-01
 
 > Corrections for the chats, found by testing it hard.

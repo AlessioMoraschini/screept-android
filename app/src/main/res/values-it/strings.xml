@@ -532,4 +532,25 @@
     <string name="awaited">In attesa che chi ti ha invitato apra la chat. Riprovo da solo fino a: %1$s.</string>
     <string name="awaited_over">L\'invito che volevi usare non è più valido (scaduto o già usato): chiedine uno nuovo.</string>
     <string name="awaited_met">%1$s c\'è: ora deve accettarti</string>
+    <string name="err_full">Su questo telefono non c\'è più spazio: liberane un po\', o ciò che arriva da ora in poi potrebbe andare perso</string>
+    <string name="reply_not_sent">Non inviato: la chat è bloccata. Sbloccala in ScreepT: se la risposta non è nella casella, riscrivila.</string>
+    <string name="cannot_open">La chat non si apre: %1$s</string>
+    <string name="picture_bad">Questa immagine non si può mostrare qui</string>
+    <string name="file_err_full">Non ricevuto: su questo telefono non c\'è spazio</string>
+    <string name="err_chat_unread">Una chat salvata non si legge: il suo file resta com\'è, e ciò che scrivi lì da ora in poi viene aggiunto</string>
+    <string name="err_write">Il file non si può scrivere lì</string>
+    <string name="err_read">Il file non si può leggere</string>
+    <string name="err_file_damaged">Il file è danneggiato</string>
+    <string name="ink_white">Bianco</string>
+    <string name="ink_black">Nero</string>
+    <string name="ink_red">Rosso</string>
+    <string name="ink_yellow">Giallo</string>
+    <string name="ink_green">Verde</string>
+    <string name="ink_blue">Blu</string>
+    <string name="ink_pink">Rosa</string>
+    <string name="ink_width">Spessore %d di 4</string>
+    <string name="err_state_damaged">I dati della chat su questo telefono sono danneggiati. Se hai un backup, ripristinalo</string>
+    <string name="no_camera">Android non lascia usare la fotocamera a ScreepT: incolla l\'invito, oppure consenti la fotocamera nelle impostazioni dell\'app.</string>
+    <string name="err_closed">La chat è chiusa: riaprila e riprova.</string>
+    <string name="err_site">Il server ha risposto con un errore: riprova più tardi.</string>
 </resources>

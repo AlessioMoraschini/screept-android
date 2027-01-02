@@ -11,7 +11,10 @@ import java.net.ConnectException
 
 /** The engine speaks English: its messages in the language of the phone. One that is not known is shown as it is. */
 object Problems {
+    const val CLOSED = "The chat is closed"
+
     private val known = listOf(
+        CLOSED to R.string.err_closed,
         GroupNode.STILL_LISTED to R.string.group_still_listed,
         "Not a ScreepT invite" to R.string.err_bad_prefix,
         "The invite is damaged" to R.string.err_damaged,
@@ -36,6 +39,15 @@ object Problems {
         "Damaged backup" to R.string.backup_err_damaged,
         "This backup was made by a newer ScreepT" to R.string.backup_err_newer,
         "a message could not be verified" to R.string.err_unverified,
+        "Not a link state file" to R.string.err_state_damaged,
+        Archive.NOT_READ to R.string.err_chat_unread,
+        "Cannot write the file" to R.string.err_write,
+        "Cannot read content:" to R.string.err_read,
+        "Cannot read the file" to R.string.err_read,
+        "Damaged file" to R.string.err_file_damaged,
+        "ENOSPC" to R.string.err_full,
+        "No space left" to R.string.err_full,
+        "The site answered" to R.string.err_site,
         // the engine, then the texts of Android itself: last, a sentence of ours may carry one of them inside
         "The server cannot be reached" to R.string.err_unreachable,
         "Unable to resolve host" to R.string.err_unreachable,

@@ -29,14 +29,18 @@ import java.util.UUID
 class Archive(private val dir: File, identity: Identity) {
 
     private val history = LinkHistory(dir, identity)
-    private val rewriteDir = File(dir, "rewrite")
     private val key = SecureLink.historyKey(identity)
     private val blobs = File(dir, "blobs").apply { mkdirs() }
     private val passing = File(dir, "passing").apply { deleteRecursively(); mkdirs() }
     private val passingKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
-    private val identityForRewrite = identity
 
-    fun load(contactId: String): List<Msg> = history.lines(contactId).map { e ->
+    /** The chats the memory has whole: read in this run, or that had nothing on the disk */
+    private val whole = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** False when the disk has something that the memory does not: a log that could not be read must not be written again from the little that came after */
+    fun isWhole(contactId: String) = contactId in whole || (try { history.lines(contactId).isEmpty() } catch (e: Exception) { false }).also { if (it) whole += contactId }
+
+    fun load(contactId: String): List<Msg> = history.lines(contactId).also { whole += contactId }.map { e ->
         if (e.isFile) {
             val (blob, size) = e.text.split('|').let { it[0] to (it.getOrNull(1)?.toLongOrNull() ?: 0L) }
             val there = blob.isNotEmpty() && blobFile(blob).isFile
@@ -59,19 +63,15 @@ class Archive(private val dir: File, identity: Identity) {
         append(contactId, listOf(Msg(e.mine, e.time, e.text, if (e.isFile) FileRef(e.fileName, data?.size?.toLong() ?: 0, data?.let { put(it, true) }) else null)))
     }
 
-    fun append(contactId: String, msgs: List<Msg>) { history.append(contactId, msgs.map(::entry), null) }
+    fun append(contactId: String, msgs: List<Msg>) {
+        isWhole(contactId) // a new one: after this line it has something
+        history.append(contactId, msgs.map(::entry), null)
+    }
 
     /** The log without the lines taken out: written apart and moved over the old one, so a crash never loses it */
     fun rewrite(contactId: String, msgs: List<Msg>) {
-        val fresh = LinkHistory(rewriteDir, identityForRewrite)
-        fresh.delete(contactId)
-        if (msgs.isEmpty()) {
-            history.delete(contactId)
-            return
-        }
-        fresh.append(contactId, msgs.map(::entry), null)
-        val log = rewriteDir.listFiles()!!.single { it.name.endsWith(".hist") }
-        Files.move(log.toPath(), File(dir, log.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+        if (!isWhole(contactId)) throw IOException(NOT_READ)
+        history.rewrite(contactId, msgs.map(::entry))
     }
 
     /** Until when each contact has read, by contact: the log of the engine has no place for it */
@@ -104,6 +104,36 @@ class Archive(private val dir: File, identity: Identity) {
             .groupBy({ it[0] }) { Msg(true, it[1].toLong(), "", FileRef(it[4], it[2].toLong(), it[3]), waiting = true) }
     } catch (e: Exception) { emptyMap() } // none, or damaged
 
+    /** What was being written and has not left yet, by chat */
+    fun saveDrafts(drafts: Map<String, Draft>) {
+        val to = File(dir, DRAFTS)
+        if (drafts.isEmpty()) { to.delete(); return }
+        val bytes = java.io.ByteArrayOutputStream()
+        DataOutputStream(bytes).use { d ->
+            for ((chat, draft) in drafts) {
+                d.writeUTF(chat)
+                d.writeLong(draft.answers?.time ?: -1)
+                d.writeBoolean(draft.answers?.mine ?: false)
+                draft.text.toByteArray().let { d.writeInt(it.size); d.write(it) }
+            }
+        }
+        val tmp = File(dir, "$DRAFTS.tmp")
+        tmp.outputStream().use { seal(key, bytes.toByteArray(), it) }
+        Files.move(tmp.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    fun loadDrafts(): Map<String, Draft> = try {
+        val d = DataInputStream(java.io.ByteArrayOutputStream().also { out -> File(dir, DRAFTS).inputStream().use { open(key, it, out) } }.toByteArray().inputStream())
+        buildMap {
+            while (d.available() > 0) {
+                val chat = d.readUTF()
+                val time = d.readLong()
+                val mine = d.readBoolean()
+                put(chat, Draft(String(ByteArray(d.readInt()).also { d.readFully(it) }), if (time < 0) null else Answered(time, mine)))
+            }
+        }
+    } catch (e: Exception) { emptyMap() } // none, or damaged
+
     fun delete(contactId: String) = history.delete(contactId)
 
     private fun entry(m: Msg) =
@@ -119,8 +149,12 @@ class Archive(private val dir: File, identity: Identity) {
         val id = (if (saved) "" else PASSING) + UUID.randomUUID()
         val to = blobFile(id)
         val tmp = File(to.path + ".tmp")
-        tmp.outputStream().buffered().use { seal(keyOf(id), data, it) }
-        if (!tmp.renameTo(to)) throw IOException("Cannot create $id")
+        try {
+            tmp.outputStream().buffered().use { seal(keyOf(id), data, it) }
+            if (!tmp.renameTo(to)) throw IOException("Cannot create $id")
+        } finally {
+            tmp.delete() // half a file, when there is no more space: it would take what is left
+        }
         return id
     }
 
@@ -147,10 +181,12 @@ class Archive(private val dir: File, identity: Identity) {
     }
 
     companion object {
+        const val NOT_READ = "The saved chat cannot be read"
         private const val PIECE = 512 * 1024
         private const val PASSING = "~"
         private const val MARKS = "read.marks"
         private const val WAITING = "files.waiting"
+        private const val DRAFTS = "drafts"
 
         /** Each piece carries its number and whether it is the last: pieces cannot be cut, swapped or repeated unseen */
         fun seal(key: ByteArray, data: ByteArray, out: OutputStream) {

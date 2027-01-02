@@ -54,9 +54,23 @@ class Updater(private val app: App) {
     fun tick() {
         if (!prefs.autoUpdate.on) return
         if (state.value is State.Ready) return Unit.also { installQuietly() }
+        if (state.value == State.Idle && apk.isFile) return found()
         val now = System.currentTimeMillis() / 1000
         if (now - prefs.updateChecked.value in 0 until DAY_SECONDS) return
         check(true)
+    }
+
+    /** Downloaded before Android ended the app: still ready. Half of one, or the one installed meanwhile, is not */
+    private fun found() {
+        if (!busy.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                if (isOurs()) app.packageManager.getPackageArchiveInfo(apk.path, 0)?.versionName?.let { state.value = State.Ready(it) }
+                if (state.value !is State.Ready) dir.deleteRecursively()
+            } finally {
+                busy.set(false)
+            }
+        }
     }
 
     fun check(alone: Boolean = false) {
@@ -132,7 +146,7 @@ class Updater(private val app: App) {
         c.connectTimeout = 20_000
         c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "ScreepT") // the one of Android names the phone
-        if (c.responseCode != 200) throw IOException("HTTP " + c.responseCode)
+        if (c.responseCode != 200) throw IOException("The site answered " + c.responseCode)
         return c.inputStream
     }
 

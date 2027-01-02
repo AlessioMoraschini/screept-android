@@ -51,6 +51,24 @@ data class Msg(
     }
 }
 
+/** The message that is being answered. [Msg.key] changes at every start of the app, this does not */
+data class Answered(val time: Long, val mine: Boolean, val key: Long = 0) {
+    constructor(m: Msg) : this(m.time, m.mine, m.key)
+
+    fun find(lines: List<Msg>): Msg? = lines.filter { it.time == time && it.mine == mine }.let { all -> all.firstOrNull { it.key == key } ?: all.lastOrNull() }
+}
+
+/** What is being written in a chat, and what it answers to */
+data class Draft(val text: String = "", val answers: Answered? = null) {
+    val empty get() = text.isEmpty() && answers == null
+
+    /** Something else to write (shared, or an answer that could not leave) never takes the place of what was there */
+    fun plus(more: String) = copy(text = if (text.isBlank()) more else text.trimEnd() + "\n" + more)
+
+    /** What could not leave comes back before what was written after it */
+    fun after(back: Draft) = (if (text.isBlank()) back else back.plus(text)).copy(answers = answers ?: back.answers)
+}
+
 /** AWAY = connected, but without the app on the screen: only for show, see [Person.shown] */
 enum class Link { OFFLINE, CONNECTING, ONLINE, AWAY }
 
@@ -117,7 +135,20 @@ data class Snapshot(
     val savedPort: Int = 0,
     /** The server is being asked for new messages */
     val checking: Boolean = false,
-)
+    /** Made from an open chat: before that there is nobody in it, and a page would take everything for deleted */
+    val open: Boolean = false,
+) {
+    /** The page speaks of a chat that is not here */
+    fun lacks(s: Screen) = when (s) {
+        is Screen.Talk -> !has(s.key)
+        is Screen.Details -> !has(s.key)
+        is Screen.Safety -> s.id !in people
+        is Screen.Ticket -> s.group !in groups
+        else -> false
+    }
+
+    private fun has(key: String) = key.substring(1) in if (key[0] == 'g') groups else people
+}
 
 data class ServerConfig(val url: String = "", val code: String = "", val user: String = "", val share: Boolean = true, val status: String = "", val allowed: Boolean = true) {
     /** New chats and invites use it by themselves when the direct way fails */

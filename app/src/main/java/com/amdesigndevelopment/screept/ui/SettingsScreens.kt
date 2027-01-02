@@ -60,14 +60,16 @@ fun DoorScreen(ui: Ui) {
     val secret = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
     var saved by rememberSaveable { mutableStateOf(false) }
     var backup by remember { mutableStateOf<Uri?>(null) }
-    val restored = stringResource(R.string.backup_restored)
     val focus = LocalFocusManager.current // the keyboard would come back over the answer
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { backup = it }
     val weak = stringResource(R.string.password_weak)
     val saveFirst = stringResource(R.string.password_save_first)
     val differs = stringResource(R.string.password_differs)
 
+    val closed by ui.chat.closedBecause.collectAsState()
+
     fun go() {
+        if (busy) return // a second touch comes before the button is off
         if (!exists && Identity.missing(password.toCharArray()).isNotEmpty()) { problem = weak; return }
         if (!exists && password != again) { problem = differs; return }
         if (!exists && !saved) { problem = saveFirst; return }
@@ -80,8 +82,7 @@ fun DoorScreen(ui: Ui) {
                 if (exists) ui.chat.unlock(chars, keep) else ui.chat.create(name, chars, keep)
             } catch (e: Exception) {
                 problem = Problems.text(context, e.message ?: e.toString())
-            }
-            chars.fill('\u0000')
+            } finally { chars.fill('\u0000') } // opening it takes this page away, and what comes after is not run
             busy = false
         }
     }
@@ -99,7 +100,7 @@ fun DoorScreen(ui: Ui) {
             Toggle(stringResource(R.string.password_saved), null, saved) { saved = it }
         }
         Toggle(stringResource(R.string.keep_open), stringResource(R.string.keep_open_note), keep) { keep = it }
-        problem?.let { Text(it, color = colors.danger) }
+        (problem ?: closed.takeUnless { busy })?.let { Text(it, color = colors.danger) }
         Primary(stringResource(if (exists) R.string.unlock else R.string.create_key), Modifier.fillMaxWidth(), !busy && password.isNotEmpty()) { go() }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line)
         Secondary(stringResource(R.string.backup_restore), Modifier.fillMaxWidth(), !busy) { focus.clearFocus(); pick.launch(arrayOf("*/*")) }
@@ -109,17 +110,16 @@ fun DoorScreen(ui: Ui) {
     backup?.let { from ->
         AskPassword(stringResource(R.string.backup_restore), stringResource(if (exists) R.string.backup_restore_replace else R.string.backup_restore_text), stringResource(R.string.backup_back), { backup = null }) { chars ->
             backup = null
+            if (busy) return@AskPassword
             busy = true
             problem = null
             scope.launch {
                 try {
                     ui.chat.prefs.keepOpen.on = keep
                     ui.chat.restoreBackup(from, chars, keep)
-                    Toast.makeText(context.applicationContext, restored, Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     problem = Problems.text(context, e.message ?: e.toString())
-                }
-                chars.fill('\u0000')
+                } finally { chars.fill('\u0000') }
                 exists = ui.chat.vault.exists
                 busy = false
             }
@@ -172,11 +172,12 @@ private fun BackupSettings(ui: Ui) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    val backup by ui.chat.backup.collectAsState()
+    val busy = checking || backup == Chat.Backup.WRITING
     var problem by remember { mutableStateOf<String?>(null) }
     // only in the memory, between the question and the choice of the place
     var password by remember { mutableStateOf<CharArray?>(null) }
-    val done = stringResource(R.string.backup_done)
     val again = stringResource(R.string.backup_again)
     val wrong = stringResource(R.string.wrong_password)
     val place = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { to ->
@@ -184,34 +185,25 @@ private fun BackupSettings(ui: Ui) {
         password = null
         if (to == null) { chars?.fill('\u0000'); return@rememberLauncherForActivityResult }
         if (chars == null) { // the screen was made again meanwhile and the password is gone: the file is there, empty
-            try { DocumentsContract.deleteDocument(context.contentResolver, to) } catch (_: Exception) {}
+            ui.chat.discard(to)
             problem = again
             return@rememberLauncherForActivityResult
         }
-        busy = true
-        scope.launch {
-            try {
-                ui.chat.exportBackup(to, chars)
-                Toast.makeText(context, done, Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                problem = Problems.text(context, e.message ?: e.toString())
-                try { DocumentsContract.deleteDocument(context.contentResolver, to) } catch (_: Exception) {} // half a backup is not one
-            }
-            chars.fill('\u0000')
-            busy = false
-        }
+        ui.chat.backUp(to, chars)
     }
     Secondary(stringResource(R.string.backup_export), Modifier.fillMaxWidth(), !busy) { asking = true }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line)
+    if (backup == Chat.Backup.WRITING) Hint(stringResource(R.string.backup_exporting))
     problem?.let { Text(it, color = colors.danger) }
     Hint(stringResource(R.string.backup_hint))
     if (asking) AskPassword(stringResource(R.string.backup_export), stringResource(R.string.backup_export_text), stringResource(R.string.backup_go), { asking = false }) { chars ->
         asking = false
+        if (checking) return@AskPassword
         problem = null
-        busy = true
+        checking = true
         scope.launch {
             val right = ui.chat.isPassword(chars)
-            busy = false
+            checking = false
             if (!right) { problem = wrong; chars.fill('\u0000'); return@launch }
             password = chars
             place.launch("ScreepT_" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + LinkBackup.EXTENSION)
@@ -228,7 +220,7 @@ fun ProfileScreen(ui: Ui) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             val small = withContext(Dispatchers.IO) {
-                try { context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let(Files::avatar) } catch (e: Exception) { null }
+                try { context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let(Files::avatar) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
             }
             if (small != null) picture = small else Toast.makeText(context, R.string.profile_bad, Toast.LENGTH_SHORT).show()
         }

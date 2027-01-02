@@ -1,13 +1,16 @@
 package com.amdesigndevelopment.screept
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -19,9 +22,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import screept.crypter.link.LinkBackup
 import screept.crypter.engine.CryptoException
 import screept.crypter.engine.Identity
@@ -97,6 +102,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     enum class Phase { CLOSED, OPENING, OPEN }
 
     private val _phase = MutableStateFlow(Phase.CLOSED)
+    /** It could not open by itself: the door is shown, or there would be no way out */
+    val stuck = MutableStateFlow(false)
+    /** Why the last try to open it failed: the page of the password goes away while it opens, and comes back without knowing */
+    val closedBecause = MutableStateFlow<String?>(null)
     val phase = _phase.asStateFlow()
     private val _state = MutableStateFlow(Snapshot())
     val state: StateFlow<Snapshot> = _state.asStateFlow()
@@ -116,6 +125,12 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     private val changes = Channel<Unit>(Channel.CONFLATED)
 
+    /** What is being written in each chat, by key */
+    private val drafts = ConcurrentHashMap<String, Draft>()
+    private val draftChanges = Channel<Unit>(Channel.CONFLATED)
+    /** The saved chats whose file lacks something, because the phone was full: written again whole as soon as it can be. Guarded by [lock] */
+    private val behind = HashSet<String>()
+
     init {
         scope.launch {
             for (x in changes) {
@@ -128,6 +143,13 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 delay(if (visible) 2000 else 30000)
                 if (manager != null && visible) refresh()
                 leaveAll()
+                saveBehind()
+            }
+        }
+        scope.launch {
+            for (x in draftChanges) {
+                delay(500) // not at every letter
+                saveDrafts()
             }
         }
     }
@@ -141,16 +163,21 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     private fun say(id: Int, vararg args: Any) { notes.tryEmit(context.getString(id, *args)) }
 
-    private fun say(e: Exception) { notes.tryEmit(Problems.text(context, e.message ?: e.toString())) }
+    private fun say(e: Exception) = say(e.message ?: e.toString())
+
+    private fun say(problem: String) { notes.tryEmit(Problems.text(context, problem)) }
 
     // ------------------------------------------------------------------------------------------- opening, closing
 
     /** First start: a new key for this phone. It is another person than the PC: two devices cannot share one key. */
     suspend fun create(name: String, password: CharArray, remember: Boolean) = withContext(Dispatchers.IO) {
-        val id = vault.create(password)
-        if (remember) vault.remember(id)
-        open(id)
-        manager!!.setProfile(name, null)
+        synchronized(startLock) {
+            if (vault.exists) return@withContext // touched twice: a second key would take the place of the one the chat is open with
+            val id = vault.create(password)
+            if (remember) vault.remember(id)
+            open(id)
+            manager!!.setProfile(name, null)
+        }
         refresh()
     }
 
@@ -163,13 +190,16 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** Opens without asking when it can. Blocking: not on the main thread. */
     fun openIfPossible(): Boolean = synchronized(startLock) {
         if (manager != null) return true
-        val id = identity ?: vault.openAlone() ?: return false
         try {
+            val id = identity ?: vault.openAlone()
+            stuck.value = id == null
+            if (id == null) return false
             open(id)
             true
         } catch (e: Exception) {
             Log.w(TAG, "Cannot open the chat", e)
-            say(e)
+            say(R.string.cannot_open, Problems.text(context, e.message ?: e.toString()))
+            stuck.value = true
             false
         }
     }
@@ -206,6 +236,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                     chats[c.id()] = if (c.isPersistent) (try { store.load(c.id()) } catch (e: Exception) { // one that cannot be read must not close all the others
                         Log.w(TAG, "Cannot read a chat", e)
                         whole = false
+                        say(Archive.NOT_READ)
                         emptyList()
                     }).map { it.copy(read = it.mine && it.time <= (readUntil[c.id()] ?: 0)) } else chats[c.id()].orEmpty()
                     if (c.isPersistent) held[c.id()]?.let { chats[c.id()] = (chats[c.id()].orEmpty() + it).sortedBy { l -> l.time } }
@@ -219,6 +250,10 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             m.setAttentive(attentive())
             expire()
             network.start()
+            for ((key, draft) in store.loadDrafts()) if (kept(key)) drafts.merge(key, draft) { now, before -> if (now.text == before.text) now else before.plus(now.text) }
+            publish() // before the pages are there: one made on nothing would save that nothing
+            stuck.value = false
+            closedBecause.value = null
             _phase.value = Phase.OPEN
             refresh()
             Log.i(TAG, "Open in ${SystemClock.elapsedRealtime() - began} ms, ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms from the start")
@@ -227,6 +262,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             manager = null
             opening?.close()
             archive = null
+            closedBecause.value = Problems.text(context, e.message ?: e.toString())
             _phase.value = Phase.CLOSED
             throw e
         }
@@ -236,12 +272,17 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     fun close() = synchronized(startLock) {
         network.stop()
         val m = manager ?: return
+        saveBehind()
+        saveDrafts()
+        val written = HashMap(drafts)
         manager = null
         m.close()
         synchronized(lock) {
-            chats.clear(); unread.clear(); known.clear()
+            chats.clear(); unread.clear(); known.clear(); groupUnread.clear(); readUntil.clear(); behind.clear()
         }
-        resyncs.clear(); saveChoice.clear(); restUntil.clear(); tries.clear(); overInvites.clear()
+        resyncs.clear(); saveChoice.clear(); restUntil.clear(); tries.clear(); overInvites.clear(); arriving.clear()
+        lined.clear(); told.clear(); inFront.clear(); leftAt.clear(); typingUntil.clear(); awaySince.clear(); owed.clear(); waitingRequests.clear()
+        for ((key, d) in written) drafts.remove(key, d) // not what came back while it was closing
         Files.forget(context)
         _requests.value = emptyList()
         _named.value = emptyList()
@@ -257,11 +298,14 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     }
 
     /** Closes and forgets the key: the password is needed again */
-    suspend fun lockNow() = withContext(Dispatchers.IO) {
-        close()
-        identity?.clear()
-        identity = null
-        vault.forget()
+    suspend fun lockNow() = withContext(NonCancellable + Dispatchers.IO) { // the page that asks for it goes away at once
+        synchronized(startLock) { // or the service could open it again half way
+            close()
+            notifier.clear()
+            identity?.clear()
+            identity = null
+            vault.forget()
+        }
     }
 
     /** False when it is not the password of this key */
@@ -270,9 +314,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     }
 
     /** Key, contacts, groups and saved chats in one sealed file. Made here first: what is written where the user wants is whole. */
-    suspend fun exportBackup(to: Uri, password: CharArray) = withContext(NonCancellable + Dispatchers.IO) {
-        val m = manager ?: throw IOException("Closed")
-        val store = archive ?: throw IOException("Closed")
+    private fun exportBackup(to: Uri, password: CharArray) {
+        val m = manager ?: throw IOException(Problems.CLOSED)
+        val store = archive ?: throw IOException(Problems.CLOSED)
         val made = File(context.cacheDir, "backup.tmp")
         try {
             made.outputStream().buffered().use { out ->
@@ -286,6 +330,49 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         }
     }
 
+    enum class Backup { NONE, WRITING }
+    val backup = MutableStateFlow(Backup.NONE)
+
+    /** It goes on also when the page that asked for it is not there any more, and says how it ended. The password is wiped */
+    fun backUp(to: Uri, password: CharArray) {
+        if (!backup.compareAndSet(Backup.NONE, Backup.WRITING)) return
+        hold(to)
+        scope.launch {
+            var done = false
+            try {
+                exportBackup(to, password)
+                done = true
+                say(R.string.backup_done)
+            } catch (e: Exception) { Log.w(TAG, "Backup not written", e); say(e) } catch (e: OutOfMemoryError) { say(e.toString()) } finally {
+                password.fill('\u0000')
+                if (!done) discard(to) // half a backup is not one
+                letGo(to)
+                backup.value = Backup.NONE
+            }
+        }
+    }
+
+    /** A copy of an attachment where the user wants it: whole or not at all, whatever happens to the page */
+    fun saveFile(blob: String, to: Uri) {
+        hold(to)
+        scope.launch {
+            try {
+                (context.contentResolver.openOutputStream(to) ?: throw IOException("Cannot write the file")).use { copyFile(blob, it) }
+                say(R.string.saved_file)
+            } catch (e: Exception) {
+                discard(to)
+                say(e)
+            } finally { letGo(to) }
+        }
+    }
+
+    /** The right to write there ends with the page that asked for the place, and the app can be closed while it is being written. On the main thread, at once */
+    private fun hold(file: Uri) { try { context.contentResolver.takePersistableUriPermission(file, BOTH) } catch (e: SecurityException) { Log.w(TAG, "Not for long", e) } }
+
+    private fun letGo(file: Uri) { try { context.contentResolver.releasePersistableUriPermission(file, BOTH) } catch (_: SecurityException) { } }
+
+    fun discard(file: Uri) { try { DocumentsContract.deleteDocument(context.contentResolver, file) } catch (_: Exception) { } }
+
     /** From the door: the chat is closed */
     suspend fun restoreBackup(from: Uri, password: CharArray, remember: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
         synchronized(startLock) {
@@ -296,6 +383,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             if (remember) vault.remember(id)
             open(id)
         }
+        say(R.string.backup_restored) // from here: the page that asked for it is not there any more
     }
 
     suspend fun startAgain() = withContext(Dispatchers.IO) {
@@ -407,22 +495,23 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     // ------------------------------------------------------------------------------------------------- actions
 
-    private fun act(block: suspend (LinkSessionManager) -> Unit) {
-        scope.launch(inOrder) {
-            val m = manager ?: return@launch
-            try {
-                block(m)
-            } catch (e: Exception) {
-                say(e)
-            }
-            refresh()
+    private fun act(block: suspend (LinkSessionManager) -> Unit) { inTurn(block = block) }
+
+    private fun inTurn(closed: () -> Unit = {}, block: suspend (LinkSessionManager) -> Unit): Job = scope.launch(inOrder) {
+        val m = manager ?: return@launch closed()
+        try {
+            block(m)
+        } catch (e: Exception) {
+            say(e)
         }
+        refresh()
     }
 
     private fun contact(m: LinkSessionManager, id: String) = m.contacts().firstOrNull { it.id() == id }
 
     fun screen(visible: Boolean) {
         this.visible = visible
+        if (!visible) scope.launch { saveDrafts() } // from now on Android can end the app without a word
         act { it.setAttentive(attentive()) }
         tellPresence()
         if (visible) {
@@ -531,10 +620,23 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         }
     }
 
-    fun markReadFromNotification(key: String) {
+    /** "Reply" (with [text]) and "Read", also when the app was not running. Blocking, until it is done */
+    fun fromNotification(key: String, text: String?) {
+        val why = if (!openIfPossible()) R.string.reply_not_sent else if (text != null && tooLong(key, text.trim())) R.string.err_too_long else 0
+        if (why != 0) {
+            if (text == null) return
+            draft(key, draft(key).plus(text.trim()))
+            givenBack.value++ // that chat may be the page left open
+            return notifier.notSent(key, context.getString(why))
+        }
+        ChatService.start(context)
         notifier.cancel(key)
-        act { m -> markSeen(m, key) }
+        if (text != null) send(key, compose(key, text, null), Draft(text.trim()))
+        val last = inTurn { m -> markSeen(m, key) }
+        runBlocking { withTimeoutOrNull(8000) { last.join() } }
     }
+
+    fun tooLong(key: String, text: String) = if (key[0] == 'g') text.toByteArray().size > MAX_GROUP_BYTES else text.length > MAX_TEXT
 
     fun linesOf(key: String): List<Msg> = if (key[0] == 'g') state.value.groups[key.substring(1)]?.lines.orEmpty() else synchronized(lock) { chats[key.substring(1)].orEmpty() }
 
@@ -551,19 +653,41 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val lines = linesOf(key)
         val target = lines.firstOrNull { it.key == to.key } ?: return
         val mine = LinkQuote.fold(lines, Msg.view).reactions(target).firstOrNull { it.mine }
-        LinkQuote.reaction(lines, Msg.view, target, if (mine?.emoji == emoji) LinkQuote.NONE else emoji)?.let { send(key, it) }
+        LinkQuote.reaction(lines, Msg.view, target, if (mine?.emoji == emoji) LinkQuote.NONE else emoji)?.let { send(key, it, null) }
     }
 
-    fun send(key: String, text: String) = act { m ->
-        val clean = text.trim()
-        if (clean.isEmpty()) return@act
+    /** Each time a text that could not leave went back in its draft */
+    val givenBack = MutableStateFlow(0)
+
+    /** [typed] is what comes back to be written when it cannot leave: null for a reaction, which nobody wrote */
+    fun send(key: String, text: String, typed: Draft?) {
+        fun giveBack(why: String) {
+            if (typed == null) return
+            draft(key, draft(key).after(typed))
+            givenBack.value++
+            if (!visible) notifier.notSent(key, why)
+        }
+        inTurn({ giveBack(context.getString(R.string.reply_not_sent)) }) { m -> // closed meanwhile, or opening again
+            try { sendNow(m, key, text.trim()) } catch (e: Exception) {
+                giveBack(Problems.text(context, e.message ?: e.toString()))
+                throw e
+            }
+        }
+    }
+
+    private fun sendNow(m: LinkSessionManager, key: String, clean: String) {
+        if (clean.isEmpty()) return
         if (key[0] == 'g') {
             m.groups().send(key.substring(1), clean)
         } else {
-            val c = contact(m, key.substring(1)) ?: return@act
-            add(c, Msg(true, System.currentTimeMillis(), clean))
+            val c = contact(m, key.substring(1)) ?: return
+            val msg = Msg(true, System.currentTimeMillis(), clean)
+            add(c, msg)
             talkedAt = System.currentTimeMillis()
-            m.send(c, clean)
+            try { m.send(c, clean) } catch (e: Exception) {
+                removeLine(c, msg.key) // it would look delivered
+                throw e
+            }
             markWaiting(c)
         }
     }
@@ -627,8 +751,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         if (f.kind == Media.Kind.VIDEO) {
             val info = VideoMaker.info(context, f.uri, sizeOf(f.uri))
             val fresh = if (clean) Media.fresh("video") else name.substringBeforeLast('.')
-            if (info != null && (VideoMaker.encodes(f.edit, videoSide, info) || f.edit.to > 0 || f.edit.mute))
-                return Media.Ready("$fresh.mp4", VideoMaker.make(context, f.uri, info, f.edit, videoSide, LinkFiles.MAX_FILE_BYTES, progress))
+            val fit = if (info == null) 0 else VideoMaker.fit(info, f.edit, videoSide, LinkFiles.MAX_FILE_BYTES)
+            if (info != null && (VideoMaker.encodes(f.edit, fit, info) || f.edit.to > 0 || f.edit.mute))
+                return Media.Ready("$fresh.mp4", VideoMaker.make(context, f.uri, info, f.edit, fit, LinkFiles.MAX_FILE_BYTES, progress))
             val whole = read(f.uri) ?: return null.also { say(R.string.file_too_big, name) }
             if (!clean) return Media.Ready(name, whole)
             val safe = LinkVideo.clean(whole) ?: return null.also { say(R.string.file_not_cleaned, name) }
@@ -776,7 +901,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         return name ?: uri.lastPathSegment ?: "file"
     }
 
-    suspend fun copyFile(blob: String, out: OutputStream) = withContext(Dispatchers.IO) { (archive ?: throw IOException("Closed")).copyTo(blob, out) }
+    suspend fun copyFile(blob: String, out: OutputStream) = withContext(Dispatchers.IO) { (archive ?: throw IOException(Problems.CLOSED)).copyTo(blob, out) }
 
     fun deleteMessage(id: String, msg: Msg, forEverybody: Boolean) = act { m ->
         val c = contact(m, id) ?: return@act
@@ -808,19 +933,24 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         synchronized(lock) {
             val store = archive ?: return@synchronized
             if (!on) store.delete(id)
-            val moved = chats[id].orEmpty().map { l -> if (l.file?.blob == null) l else l.copy(file = l.file.copy(blob = store.move(l.file.blob, on))) }
-            chats[id] = moved
-            if (on) store.rewrite(id, moved.filter { it.saveable })
+            chats[id] = chats[id].orEmpty().map { l -> if (l.file?.blob == null) l else l.copy(file = l.file.copy(blob = store.move(l.file.blob, on))) }
+            if (on) rewrite(id) else behind -= id
             saveMarks()
         }
         keepWaiting()
+        saveDrafts()
         Files.forget(context)
     }
 
     /** The messages go away from this phone, the contact stays; what has not left yet stays too, because it will leave */
     fun clearChat(id: String) = act { m ->
         val c = contact(m, id) ?: return@act
-        synchronized(lock) { keepOnly(c) { it.waiting || it.file?.done != null } }
+        synchronized(lock) {
+            // a damaged log has more than these lines, and all of it has to go: it is written again even when nothing seems to be there
+            if (c.isPersistent && archive?.isWhole(id) == false) archive?.delete(id)
+            keepOnly(c) { it.waiting || it.file?.done != null }
+            if (c.isPersistent) rewrite(id)
+        }
         Files.forget(context)
         notifier.cancel("c$id")
     }
@@ -833,7 +963,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         val gone = (old + reactionsTo(all, old).filterNot { it.waiting }).toSet()
         val left = all - gone
         chats[c.id()] = left
-        if (c.isPersistent) archive?.rewrite(c.id(), left.filter { it.saveable })
+        if (c.isPersistent) rewrite(c.id())
         gone.forEach { l -> l.file?.blob?.let { archive?.drop(it) } }
     }
 
@@ -873,7 +1003,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         notifier.cancel(key)
         if (key[0] == 'g') {
             m.groups().remove(id)
-            groupUnread.remove(id)
+            synchronized(lock) { groupUnread.remove(id) }
+            draft(key, Draft())
         } else contact(m, id)?.let {
             m.remove(it)
             forget(id)
@@ -886,6 +1017,8 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         chats.remove(id)?.forEach { line -> line.file?.blob?.let { archive?.drop(it) } }
         unread.remove(id)
         known.remove(id)
+        behind.remove(id)
+        draft("c$id", Draft())
         archive?.delete(id)
         typingUntil.remove(id)
         awaySince.remove(id)
@@ -903,7 +1036,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     /** The proxy of the chat, for anything else that leaves the app; null = none is set */
     fun proxy(): Proxy? {
-        val m = manager ?: throw IOException("Closed")
+        val m = manager ?: throw IOException(Problems.CLOSED)
         val at = LinkNet.splitAddress(m.socksProxy())
         if (at == null && (prefs.onlyProxy.on || m.socksProxy().isNotEmpty())) throw IOException(context.getString(R.string.bad_address))
         return at?.let { Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(it[0] as String, it[1] as Int)) }
@@ -917,7 +1050,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     }
 
     suspend fun invite(groupId: String?, viaRelay: Boolean, address: String, minutes: Int, again: String? = null, byServer: Boolean = false): Invite = withContext(Dispatchers.IO) {
-        val m = manager ?: throw IOException("Closed")
+        val m = manager ?: throw IOException(Problems.CLOSED)
         val hints = split(address)
         // an invite lists the addresses of this phone, unless it goes through a relay
         if (prefs.onlyProxy.on && !(viaRelay && m.relay().isNotEmpty())) throw IOException(context.getString(R.string.only_proxy_invite))
@@ -930,7 +1063,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     /** Sends an invite to who has that user name on the server: there is nothing to share */
     suspend fun inviteByName(name: String, minutes: Int): Invite = withContext(Dispatchers.IO) {
-        val m = manager ?: throw IOException("Closed")
+        val m = manager ?: throw IOException(Problems.CLOSED)
         // it carries the addresses of this phone too, readable only by who receives it
         if (prefs.onlyProxy.on) throw IOException(context.getString(R.string.only_proxy_invite))
         val link = m.inviteByName(name, minutes)
@@ -955,7 +1088,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** @return the key of the chat to open, null when who invites is not there now and it will be tried again; when it fails the invite stays */
     suspend fun accept(n: Named): String? = withContext(Dispatchers.IO) {
         val invite = waitingNamed[n.id] ?: throw IOException("The invite has expired")
-        val m = manager ?: throw IOException("Closed")
+        val m = manager ?: throw IOException(Problems.CLOSED)
         val key = try { "c" + m.acceptNamed(invite).id() } catch (e: Exception) {
             if (!LinkSessionManager.canWait(e)) throw e
             m.waitForInviter(invite, if (prefs.saveChats.on) SAVED else "")
@@ -981,7 +1114,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     /** @return the key of the chat to open */
     /** @return the key of the chat; null when who invites is not there now: it will be tried again, seldom, until the invite expires */
     suspend fun join(text: String, viaServer: Boolean, save: Boolean): String? = withContext(Dispatchers.IO) {
-        val m = manager ?: throw IOException("Closed")
+        val m = manager ?: throw IOException(Problems.CLOSED)
         whoInvites(text)?.let { saveChoice[it] = save }
         try { "c" + m.acceptInvite(text, viaServer).id() } catch (e: Exception) { waitFor(m, e, text, "", false, viaServer, if (save) SAVED else "") }
     }
@@ -1011,14 +1144,14 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
     fun isVerified(id: String) = manager?.let { contact(it, id) }?.isVerified ?: true
 
     suspend fun joinGroup(text: String, myName: String, past: Boolean): String? = withContext(Dispatchers.IO) {
-        val m = manager ?: throw IOException("Closed")
+        val m = manager ?: throw IOException(Problems.CLOSED)
         val byServer = m.serverEnabled()
         try { "g" + m.groups().join(text, myName, past, byServer).groupIdHex } catch (e: Exception) { waitFor(m, e, text, myName, past, byServer, "") }
     }
 
     /** Somebody's request to enter a group that came as text: the code must be compared before saying yes */
     suspend fun readRequest(text: String): Pair<Offer, LinkGroups.JoinOffer> = withContext(Dispatchers.IO) {
-        val offer = (manager ?: throw IOException("Closed")).groups().importRequest(text)
+        val offer = (manager ?: throw IOException(Problems.CLOSED)).groups().importRequest(text)
         describe(offer) to offer
     }
 
@@ -1032,11 +1165,13 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     // --------------------------------------------------------------------------------------------------- groups
 
-    fun createGroup(name: String, myName: String, relay: String, done: (String) -> Unit) = act { m ->
-        val id = m.groups().create(name, myName)
-        if (relay.isNotEmpty()) m.groups().setRelay(id, relay)
-        publish()
-        withContext(Dispatchers.Main) { done("g$id") }
+    fun createGroup(name: String, myName: String, relay: String, done: (String?) -> Unit) = act { m -> // null when it was not made: the reason was told
+        var id: String? = null
+        try {
+            id = m.groups().create(name, myName)
+            if (relay.isNotEmpty()) m.groups().setRelay(id, relay)
+            publish()
+        } finally { withContext(Dispatchers.Main) { done(id?.let { "g$it" }) } }
     }
 
     fun acceptOffer(offer: Offer) = act { m ->
@@ -1079,7 +1214,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
 
     /** Text and code of our request, for when who invited us cannot be reached */
     suspend fun ticket(groupId: String): Pair<String, String> = withContext(Dispatchers.IO) {
-        (manager ?: throw IOException("Closed")).groups().ticket(groupId).let { it.requestText to it.safetyCode }
+        (manager ?: throw IOException(Problems.CLOSED)).groups().ticket(groupId).let { it.requestText to it.safetyCode }
     }
 
     // ------------------------------------------------------------------------------------------- profile and settings
@@ -1108,9 +1243,57 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         if (manager?.contacts()?.contains(c) == false) return
         synchronized(lock) {
             chats[c.id()] = chats[c.id()].orEmpty() + msg
-            if (c.isPersistent && msg.saveable) archive?.append(c.id(), listOf(msg))
+            if (c.isPersistent && msg.saveable) append(c.id(), msg)
         }
         refresh()
+    }
+
+    /**
+     * Guarded by [lock], like [rewrite]. On a full phone it fails, and that must not stop the message: one of mine would look sent without having
+     * left, one of theirs the engine would not show a second time.
+     */
+    private fun append(id: String, msg: Msg) {
+        if (id in behind && archive?.isWhole(id) == true) return rewrite(id)
+        try { archive?.append(id, listOf(msg)) } catch (e: Exception) { notSaved(id, e) }
+    }
+
+    private fun rewrite(id: String) {
+        try {
+            archive?.rewrite(id, chats[id].orEmpty().filter { it.saveable })
+            behind -= id
+        } catch (e: Exception) { notSaved(id, e) }
+    }
+
+    private fun notSaved(id: String, e: Exception) {
+        Log.w(TAG, "Chat not saved", e)
+        if (behind.add(id)) say(e)
+    }
+
+    private fun saveBehind() = synchronized(lock) { behind.filter { archive?.isWhole(it) == true }.forEach(::rewrite) }
+
+    // ------------------------------------------------------------------------------------------------- drafts
+
+    fun draft(key: String) = drafts[key] ?: Draft()
+
+    fun draft(key: String, draft: Draft) {
+        val before = if (draft.empty) drafts.remove(key) else drafts.put(key, draft)
+        if (draft.text.isEmpty() && before?.text?.isNotEmpty() == true) scope.launch { saveDrafts() } // it has just left: at once, or it could come back
+        else if (before != draft) draftChanges.trySend(Unit)
+    }
+
+    /** Those of the chats that are not saved stay in the memory */
+    private fun kept(key: String) = key[0] == 'g' || manager?.contacts()?.firstOrNull { it.id() == key.substring(1) }?.isPersistent == true
+
+    /** What only the memory has, for when Android ends the app behind another one; a very long text would not fit there */
+    fun loose(): Map<String, Draft> = drafts.filter { (key, d) -> !kept(key) && d.text.length <= MAX_TEXT }
+
+    private val draftLock = Any()
+
+    private fun saveDrafts() {
+        synchronized(draftLock) {
+            if (manager == null) return
+            try { archive?.saveDrafts(drafts.filterKeys(::kept)) } catch (e: Exception) { Log.w(TAG, "Drafts not saved", e) }
+        }
     }
 
     private fun change(id: String, key: Long, edit: (Msg) -> Msg) {
@@ -1126,7 +1309,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val all = chats[c.id()].orEmpty().filter { it.saveable }
             val line = all.firstOrNull { it.key == key }
             // what was written while it travelled is on the disk already, and comes after it
-            if (c.isPersistent && line != null) { if (line === all.last()) archive?.append(c.id(), listOf(line)) else archive?.rewrite(c.id(), all) }
+            if (c.isPersistent && line != null) { if (line === all.last()) append(c.id(), line) else rewrite(c.id()) }
         }
     }
 
@@ -1137,7 +1320,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             val renamed = LinkQuote.without(all, Msg.view, gone) // the reactions to the same words, that count from the end
             val left = (all - (reactionsTo(all, listOf(gone)) + gone).toSet()).map { l -> renamed[l]?.takeIf { !l.waiting && !l.left }?.let { l.copy(text = it) } ?: l }
             chats[c.id()] = left
-            if (c.isPersistent) archive?.rewrite(c.id(), left.filter { it.saveable })
+            if (c.isPersistent) rewrite(c.id())
             gone.file?.blob?.let { archive?.drop(it) }
             if (gone.waiting) keepWaiting()
         }
@@ -1258,7 +1441,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
                 FileRef(name, data?.size?.toLong() ?: 0, data?.let { archive?.put(it, contact.isPersistent) }, error = error)
             } catch (e: Exception) {
                 say(e)
-                FileRef(name, 0, null, error = LinkFiles.ERR_DAMAGED)
+                FileRef(name, 0, null, error = if (Problems.textOf(e.toString()) == R.string.err_full) FULL else LinkFiles.ERR_DAMAGED)
             }
             finishFile(contact, key) { it.copy(file = result) }
             if (error == null) arrived(contact, "📎 $name", Msg(false, timeMillis, "", result))
@@ -1425,7 +1608,7 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
             rows.sortedWith(compareBy<ChatEntry> { favourites.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenByDescending { it.time }),
             people, groups, lines, offers, votes.filter { it.key !in laterVotes },
             m.waitingJoins().map { Awaited(it.id(), it.groupName().ifEmpty { null }, it.expiresAtMillis()) }, overInvites.toList(), m.profileName(), m.profileAvatar(), m.listenPort(),
-            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus(), m.serverAllowed()), m.relay(), m.socksProxy(), m.savedPort(), checking,
+            ServerConfig(m.serverUrl(), m.serverCode(), m.serverUsername(), m.serverShareAddress(), m.serverStatus(), m.serverAllowed()), m.relay(), m.socksProxy(), m.savedPort(), checking, true,
         )
     }
 
@@ -1446,6 +1629,9 @@ class Chat(private val context: Context, val vault: Vault, val prefs: Prefs) {
         private const val FILE_REST_MILLIS = 15_000L
         private const val FILE_AWAY_MILLIS = 120_000L
         const val MAX_TEXT = 20000
+        private const val BOTH = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        /** An attachment that arrived whole and found no space */
+        const val FULL = "full"
         const val MAX_GROUP_BYTES = 8000
         private val KNOWN_FILE_ERRORS = setOf(LinkFiles.ERR_TOO_BIG, LinkFiles.ERR_OFFLINE, LinkFiles.ERR_OLD_PEER)
 

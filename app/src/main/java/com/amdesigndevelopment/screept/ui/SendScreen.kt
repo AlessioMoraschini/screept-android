@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -76,7 +79,7 @@ private enum class Tool { NONE, CUT, COLOURS, DRAW, TRIM }
 
 /** Never sent at the first touch: what, to whom, how big, and with what changes */
 @Composable
-fun SendScreen(ui: Ui, id: String, uris: List<Uri>) {
+fun SendScreen(ui: Ui, id: String, uris: List<Uri>, text: String?) {
     val context = LocalContext.current
     val chat = ui.chat
     val prefs = chat.prefs
@@ -90,6 +93,7 @@ fun SendScreen(ui: Ui, id: String, uris: List<Uri>) {
     var quality by rememberSaveable { mutableIntStateOf(prefs.photoQuality.value) }
     var videoSide by rememberSaveable { mutableIntStateOf(prefs.videoSide.value) }
     var started by rememberSaveable { mutableStateOf(false) }
+    var words by rememberSaveable { mutableStateOf(text) }
     val preparing by chat.preparing.collectAsState()
     LaunchedEffect(started, preparing) {
         val p = preparing
@@ -122,13 +126,7 @@ fun SendScreen(ui: Ui, id: String, uris: List<Uri>) {
             sizes.remove(uri)
             delay(350) // still moving a slider
             chat.trial(uri, edit, side, quality, clean)?.let { sizes[uri] = it }
-        } else sizes[uri] = info?.let { VideoMaker.estimate(it, edit, videoSide) } ?: bytes
-    }
-    // a video that does not fit is made smaller from the start
-    LaunchedEffect(info) {
-        val i = info ?: return@LaunchedEffect
-        if (videoSide == 0 && VideoMaker.estimate(i, edit, 0) > LinkFiles.MAX_FILE_BYTES)
-            videoSide = VideoMaker.SIDES.drop(1).firstOrNull { it < max(i.width, i.height) && VideoMaker.estimate(i, edit, it) <= LinkFiles.MAX_FILE_BYTES * 9 / 10 } ?: VideoMaker.SIDES.last()
+        } else sizes[uri] = info?.let { estimate(it, edit, videoSide) } ?: bytes
     }
 
     Column(Modifier.fillMaxSize().background(colors.panel).safeDrawingPadding()) {
@@ -167,7 +165,9 @@ fun SendScreen(ui: Ui, id: String, uris: List<Uri>) {
             }
             info?.let { i ->
                 Heading(stringResource(R.string.video_size))
-                Chips(VideoMaker.SIDES.filter { it < max(i.width, i.height) }, videoSide.takeIf { it < max(i.width, i.height) } ?: 0,
+                // one that does not fit is made smaller from the start, and the sizes that are too much are not there to be chosen
+                val fits = VideoMaker.fit(i, edit, videoSide, LinkFiles.MAX_FILE_BYTES)
+                Chips(VideoMaker.SIDES.filter { it < max(i.width, i.height) && (it == fits || VideoMaker.estimate(i, edit, it) <= LinkFiles.MAX_FILE_BYTES) }, fits.takeIf { it < max(i.width, i.height) } ?: 0,
                     { if (it == 0) stringResource(R.string.size_original) else "${it * 9 / 16 / 2 * 2}p" }) { videoSide = it }
             }
             val now = sizes[uri]
@@ -177,13 +177,23 @@ fun SendScreen(ui: Ui, id: String, uris: List<Uri>) {
                 Modifier.padding(top = 6.dp), color = if (big) colors.amber else colors.text, fontSize = 14.sp)
             if (big) Hint(stringResource(R.string.video_too_big))
             if (kinds.any { it != Media.Kind.OTHER }) Toggle(stringResource(R.string.clean_photos), stringResource(R.string.clean_photos_note), clean) { clean = it }
-            Traffic(ui, person, files.sumOf { sizes[it] ?: chat.sizeOf(it) })
+            Traffic(ui, person, files.sumOf { sizes[it] ?: chat.sizeOf(it) }) {
+                // the ones not opened yet count too, for what they will be
+                LaunchedEffect(files, side, quality, videoSide, clean) {
+                    for ((i, u) in files.withIndex()) if (i != at) when (kinds[i]) {
+                        Media.Kind.PHOTO -> chat.trial(u, edits[i], side, quality, clean)?.let { sizes[u] = it }
+                        Media.Kind.VIDEO -> withContext(Dispatchers.IO) { VideoMaker.info(context, u, chat.sizeOf(u)) }?.let { sizes[u] = estimate(it, edits[i], videoSide) }
+                        else -> {}
+                    }
+                }
+            }
             if (chat.transport == Transport.MOBILE) Hint(stringResource(R.string.send_files_mobile))
         }
         if (tool == Tool.NONE) Primary(stringResource(R.string.send) + if (files.size > 1) " (${files.size})" else "", Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), icon = Icons.AutoMirrored.Filled.Send) {
             if (Media.Kind.PHOTO in kinds) { prefs.photoSide.value = side; prefs.photoQuality.value = quality }
             if (info != null && bytes <= LinkFiles.MAX_FILE_BYTES) prefs.videoSide.value = videoSide // not the one a big video needed
-            started = chat.sendFiles(id, files.mapIndexed { i, u -> Outgoing(u, kinds[i], edits[i]) }, side, quality, videoSide, clean)
+            if (!started) started = chat.sendFiles(id, files.mapIndexed { i, u -> Outgoing(u, kinds[i], edits[i]) }, side, quality, videoSide, clean)
+            if (started) words?.let { ui.chat.draft("c$id", ui.chat.draft("c$id").plus(it)); words = null }
         }
     }
     preparing?.takeIf { !it.over }?.let { p ->
@@ -192,6 +202,8 @@ fun SendScreen(ui: Ui, id: String, uris: List<Uri>) {
             text = { LinearProgressIndicator({ p.done }, Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.line) })
     }
 }
+
+private fun estimate(i: VideoInfo, e: Edit, side: Int) = VideoMaker.estimate(i, e, VideoMaker.fit(i, e, side, LinkFiles.MAX_FILE_BYTES))
 
 private fun frame(context: android.content.Context, uri: Uri, millis: Long): Bitmap? = try {
     MediaMetadataRetriever().useIt { r ->
@@ -204,10 +216,11 @@ private fun frame(context: android.content.Context, uri: Uri, millis: Long): Bit
 } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
 
 @Composable
-private fun Traffic(ui: Ui, person: Person, size: Long) {
+private fun Traffic(ui: Ui, person: Person, size: Long, measure: @Composable () -> Unit) {
     val note by ui.chat.prefs.trafficNote.flow.collectAsState()
     val traffic by produceState<LinkServerClient.Traffic?>(null, person.id) { if (note) value = ui.chat.traffic(person.id) }
     traffic?.let { t ->
+        measure()
         val after = t.percent(size)
         Hint(stringResource(R.string.traffic_send, t.percent(0), after))
         LinearProgressIndicator({ (after / 100f).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = if (after > 100) colors.amber else colors.accent, trackColor = colors.line)
@@ -218,6 +231,9 @@ private fun Traffic(ui: Ui, person: Person, size: Long) {
 
 @Composable
 private fun Act(icon: ImageVector, text: Int, click: () -> Unit) = IconButton(click) { Icon(icon, stringResource(text), tint = colors.text) }
+
+/** For who listens to the screen: a colour has no words */
+private fun Modifier.named(name: String, chosen: Boolean) = semantics { contentDescription = name; selected = chosen }
 
 @Composable
 private fun <T> Chips(all: List<T>, chosen: T, name: @Composable (T) -> String, choose: (T) -> Unit) =
@@ -237,8 +253,9 @@ private fun Thumb(chat: Chat, uri: Uri, kind: Media.Kind, modifier: Modifier) {
 
 // ------------------------------------------------------------------------------------------------ the picture
 
-private val INK = listOf(Color.White, Color.Black, Color(0xFFE53935), Color(0xFFFFB300), Color(0xFF43A047), Color(0xFF1E88E5), Color(0xFFD81B60))
-private var ink by mutableStateOf(INK[2])
+private val INK = listOf(Color.White to R.string.ink_white, Color.Black to R.string.ink_black, Color(0xFFE53935) to R.string.ink_red, Color(0xFFFFB300) to R.string.ink_yellow,
+    Color(0xFF43A047) to R.string.ink_green, Color(0xFF1E88E5) to R.string.ink_blue, Color(0xFFD81B60) to R.string.ink_pink)
+private var ink by mutableStateOf(INK[2].first)
 private var thick by mutableFloatStateOf(0.008f)
 
 @Composable
@@ -409,10 +426,10 @@ private fun ToolBar(tool: Tool, edit: Edit, info: VideoInfo?, base: Bitmap?, uri
                 slider(R.string.colour_colour, edit.colour) { change(edit.copy(colour = it)) }
             }
             Tool.DRAW -> FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) {
-                for (c in INK) Box(Modifier.size(34.dp).clip(CircleShape).background(c).border(if (c == ink) 4.dp else 1.dp, if (c == ink) colors.accent else colors.muted, CircleShape).clickable { ink = c })
-                for (t in listOf(0.004f, 0.008f, 0.02f, 0.05f)) Box(Modifier.size(38.dp).clip(CircleShape).background(if (t == thick) colors.bubbleOut else colors.panel).clickable { thick = t }, Alignment.Center) {
+                for ((c, name) in INK) Box(Modifier.size(34.dp).clip(CircleShape).background(c).border(if (c == ink) 4.dp else 1.dp, if (c == ink) colors.accent else colors.muted, CircleShape).named(stringResource(name), c == ink).clickable { ink = c })
+                listOf(0.004f, 0.008f, 0.02f, 0.05f).forEachIndexed { i, t -> Box(Modifier.size(38.dp).clip(CircleShape).background(if (t == thick) colors.bubbleOut else colors.panel).named(stringResource(R.string.ink_width, i + 1), t == thick).clickable { thick = t }, Alignment.Center) {
                     Box(Modifier.size((5 + t * 420).dp).clip(CircleShape).background(colors.text))
-                }
+                } }
                 IconButton({ change(edit.copy(strokes = edit.strokes.dropLast(1))) }, enabled = edit.strokes.isNotEmpty()) { Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.undo), tint = if (edit.strokes.isEmpty()) colors.line else colors.text) }
             }
             Tool.TRIM -> if (info != null) {

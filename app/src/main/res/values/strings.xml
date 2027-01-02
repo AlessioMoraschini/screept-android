@@ -532,4 +532,25 @@
     <string name="awaited">Waiting for who invited you to open the chat. It is tried again by itself until %1$s.</string>
     <string name="awaited_over">The invite you were waiting to use is no longer valid (expired or already used): ask for a new one.</string>
     <string name="awaited_met">%1$s is there: now they must accept you</string>
+    <string name="err_full">There is no more space on this phone: free some, or what arrives from now on may be lost</string>
+    <string name="reply_not_sent">Not sent: the chat is locked. Unlock it in ScreepT: if your answer is not in the box, write it again.</string>
+    <string name="cannot_open">The chat cannot be opened: %1$s</string>
+    <string name="picture_bad">This picture cannot be shown here</string>
+    <string name="file_err_full">Not received: no space on this phone</string>
+    <string name="err_chat_unread">A saved chat cannot be read: its file stays as it is, and what you write there from now on is added to it</string>
+    <string name="err_write">The file cannot be written there</string>
+    <string name="err_read">The file cannot be read</string>
+    <string name="err_file_damaged">The file is damaged</string>
+    <string name="ink_white">White</string>
+    <string name="ink_black">Black</string>
+    <string name="ink_red">Red</string>
+    <string name="ink_yellow">Yellow</string>
+    <string name="ink_green">Green</string>
+    <string name="ink_blue">Blue</string>
+    <string name="ink_pink">Pink</string>
+    <string name="ink_width">Line width %d of 4</string>
+    <string name="err_state_damaged">The data of the chat on this phone are damaged. If you have a backup, restore it</string>
+    <string name="no_camera">Android does not let ScreepT use the camera: paste the invite, or allow the camera in the settings of the app.</string>
+    <string name="err_closed">The chat is closed: open it again and retry.</string>
+    <string name="err_site">The server answered with an error: try again later.</string>
 </resources>

@@ -169,13 +169,19 @@ fun Advanced(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** The notices above a list: with big letters on a small phone they would leave it no room, so they scroll in a part of the [room] of both */
+@Composable
+fun Notices(room: Dp, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.heightIn(max = room * 0.6f).verticalScroll(rememberScrollState()), content = content)
+
 /** A notice above a conversation, with what can be done about it */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Banner(text: String, warn: Boolean = false, vararg actions: Pair<String, () -> Unit>) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(corner).background(colors.field)
         .border(1.dp, (if (warn) colors.amber else colors.accent).copy(alpha = 0.55f), corner).padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = if (actions.isEmpty()) 10.dp else 2.dp)) {
         Text(text, color = colors.text, fontSize = 13.sp, lineHeight = 18.sp)
-        if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.End) {
+        if (actions.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(), Arrangement.End) {
             for ((label, run) in actions) TextButton(run) { Text(label, color = colors.accent, fontWeight = FontWeight.Bold) }
         }
     }

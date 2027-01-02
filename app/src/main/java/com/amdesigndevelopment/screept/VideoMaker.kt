@@ -87,6 +87,11 @@ object VideoMaker {
         return (bitrate(info, w, h) + if (e.mute) 0 else 128_000) * millis / 8000
     }
 
+    /** [side], or the biggest one under it with which this video stays in [limit]: each video has its own, a big one does not shrink the others */
+    fun fit(info: VideoInfo, e: Edit, side: Int, limit: Long): Int =
+        if (estimate(info, e, side) <= limit) side
+        else SIDES.drop(1).firstOrNull { (side == 0 || it < side) && it < max(info.width, info.height) && estimate(info, e, it) <= limit * 9 / 10 } ?: SIDES.last()
+
     /**
      * When it comes out bigger than [limit] it is made again, smaller: encoders do not keep to the size they are asked for.
      * @param progress from 0 to 1; false stops the work

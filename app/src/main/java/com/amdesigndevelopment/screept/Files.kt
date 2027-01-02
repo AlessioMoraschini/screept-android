@@ -38,7 +38,7 @@ object Files {
             val out = ByteArrayOutputStream()
             chat.copyFile(blob, out)
             decode(out.toByteArray(), side)?.also { pictures.put("$blob/$side", it) }
-        } catch (e: Exception) { null }
+        } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
     }
 
     /** Nothing seen stays in the memory, nothing lent stays on the disk */
@@ -85,7 +85,7 @@ object Files {
     fun setWallpaper(context: Context, uri: Uri): Boolean = try {
         val picture = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { decode(it, 1600) }
         picture != null && wallpaperFile(context).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-    } catch (e: Exception) { false }
+    } catch (e: Exception) { false } catch (e: OutOfMemoryError) { false }
 
     fun wallpaper(context: Context): Bitmap? = try { BitmapFactory.decodeFile(wallpaperFile(context).path) } catch (e: OutOfMemoryError) { null }
 
